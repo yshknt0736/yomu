@@ -39,11 +39,12 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 .resume h2{font-size:clamp(20px,3vw,26px);line-height:1.4;text-wrap:balance}
 .resume p{color:var(--sub);font-size:14px}
 .resume button{grid-column:2;grid-row:1/span 3}
+#sort{width:min(280px,100%);margin:28px 0 -8px auto}
 /* 本は背表紙で並べる。厚みが文字数、しおり紐の長さが読んだ割合 */
 #books{display:flex;flex-wrap:wrap;background:repeating-linear-gradient(#0000 0 var(--h),var(--board) 0 calc(var(--h) + 8px),#0000 0 calc(var(--h) + 60px));list-style:none;margin:36px 0 0;padding:0}
 .book{position:relative;padding:0 3px;width:calc(var(--w) + 6px)}
 .stand{height:calc(var(--h) + 8px);display:flex;align-items:flex-end;padding-bottom:8px}
-.spine{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:var(--w);height:calc(var(--h) - var(--short));padding:20px 0 14px;border-radius:3px 3px 0 0;background:var(--c);color:var(--i);white-space:normal;overflow:hidden;transition:transform .16s}
+.spine{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:var(--w);height:var(--h);padding:20px 0 14px;border-radius:3px 3px 0 0;background:var(--c);color:var(--i);white-space:normal;overflow:hidden;transition:transform .16s}
 .spine span{writing-mode:vertical-rl;text-align:start;line-height:1.3;overflow:hidden;overflow-wrap:anywhere}
 .spine .t{font-weight:700;font-size:var(--f);max-width:calc(100% - 14px);flex:1}
 .spine .a{margin-top:8px;font-size:11px;font-weight:500;max-height:125px;opacity:.85;white-space:nowrap}
@@ -74,8 +75,11 @@ footer .tools{gap:14px;padding-inline:12px;justify-content:center}
 #seek{flex:0 1 640px;accent-color:var(--accent);height:44px}
 .tate #seek{direction:rtl}
 #where{min-width:3em;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
-#stage{position:relative;overflow:clip;justify-self:center;outline:0;touch-action:pan-y pinch-zoom}
-.scroll #stage{overflow:auto;touch-action:auto;overscroll-behavior:contain}
+#stage{box-sizing:content-box;position:relative;overflow:clip;justify-self:center;outline:0;touch-action:pan-y pinch-zoom}
+.scroll #stage{overflow:hidden auto;touch-action:auto;overscroll-behavior:contain}
+.scroll.tate #stage{overflow:auto hidden}
+.scroll #flow{margin-inline:auto}
+.scroll #flow :is(h1,h2):not(:first-child){margin-block-start:3.2em}
 
 #flow{font-size:var(--fs);line-height:var(--lead);font-family:var(--face);line-break:strict;overflow-wrap:anywhere;text-align:justify;text-autospace:normal;text-spacing-trim:normal;hanging-punctuation:allow-end;orphans:1;widows:1}
 #flow.turning{transition:transform .2s ease-out}
@@ -94,9 +98,9 @@ footer .tools{gap:14px;padding-inline:12px;justify-content:center}
 .leaf,#flow p,#flow :is(h1,h2,h3,h4,h5,h6),td,th{white-space:pre-line}
 #flow p{text-indent:1em}
 #flow p.open{text-indent:.5em}
-#flow :is(p.flat,li p,blockquote p),#flow.front p{text-indent:0}
-#flow.front{text-align:start}
-#flow.front p{margin-block:.4em}
+#flow :is(p.flat,li p,blockquote p),#flow p.front{text-indent:0}
+#flow .front{text-align:start}
+#flow p.front{margin-block:.4em}
 #flow :is(h1,h2,h3,h4,h5,h6){font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;font-weight:700;line-height:1.5;text-align:start;text-wrap:balance;word-break:auto-phrase;break-after:avoid;break-inside:avoid;margin:0}
 #flow :is(h1,h2){font-size:1.4em;margin-block:.4em 1.6em}
 #flow h3{font-size:1.18em;margin-block:1.9em .8em}
@@ -129,6 +133,7 @@ th{font-weight:700;border-block-end:2px solid var(--sub)}
 tr{break-inside:avoid}
 .tate #flow img{max-width:calc(var(--pw) * .8);max-height:100%}
 .tate .tbl{writing-mode:horizontal-tb;width:max-content;max-width:var(--pw);max-height:var(--ph);overflow:clip;margin:0 1em}
+.tate.scroll .tbl{max-width:none}
 .tbl.wide{overflow-x:clip}
 .scroll:not(.tate) .tbl.wide{overflow-x:auto}
 .tbl.cut::after{content:"表の全体を見る";position:absolute;right:0;bottom:0;padding:2px 12px;border-radius:6px;background:var(--accent);color:var(--on);font:600 13px/2 sans-serif}
@@ -196,6 +201,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <button class="plain" id="add">本を追加</button>
   </div>
   <div id="resume"></div>
+  <div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div>
   <ul id="books"></ul>
   <ul class="list" id="found"></ul>
   <div class="empty" id="empty" hidden>
@@ -504,7 +510,7 @@ const Core = (() => {
       if (cut) { chapter = cuts.get(b); chapterFrom = b; }
     }
     return {
-      title, author: meta.author || meta["著者"] || authorIn(texts.slice(0, Math.min(front, 40))),
+      title, kana: meta.author_kana || "", author: meta.author || meta["著者"] || authorIn(texts.slice(0, Math.min(front, 40))),
       blocks, texts, starts, total: starts.at(-1), heads, level, units, notes,
     };
   }
@@ -626,13 +632,13 @@ const updateReading = (id, change) => tx("reading", "readwrite", s => {
 const LOOK = {
   theme: ["紙の色", { auto: "自動", shiro: "白", kinari: "生成り", kuro: "黒" }],
   dir: ["組み方", { yoko: "横書き", tate: "縦書き" }],
-  move: ["送り方", { page: "ページ", scroll: "スクロール" }],
+  flow: ["送り方", { scroll: "スクロール", page: "ページ" }],
   size: ["文字の大きさ", { 15: "極小", 17: "小", 19: "中", 22: "大", 26: "特大" }],
   lead: ["行間", { 1.65: "狭い", 1.9: "ふつう", 2.2: "広い" }],
   face: ["書体", { min: "明朝", go: "ゴシック" }],
 };
 const FACE = { min: '"Hiragino Mincho ProN","Yu Mincho",YuMincho,"Noto Serif JP",serif', go: '"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif' };
-let look = { theme: "auto", dir: "yoko", move: "page", size: "19", lead: "1.9", face: "min" };
+let look = { theme: "auto", dir: "yoko", flow: "scroll", size: "19", lead: "1.9", face: "min" };
 const night = matchMedia("(prefers-color-scheme: dark)");
 function applyLook() {
   root.dataset.theme = look.theme === "auto" ? night.matches ? "kuro" : "shiro" : look.theme;
@@ -641,7 +647,7 @@ function applyLook() {
   root.style.setProperty("--face", FACE[look.face]);
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--bg").trim();
   $("reader").classList.toggle("tate", look.dir === "tate");
-  $("reader").classList.toggle("scroll", look.move === "scroll");
+  $("reader").classList.toggle("scroll", look.flow === "scroll");
 }
 night.addEventListener("change", applyLook);
 
@@ -656,7 +662,7 @@ const guard = work => async (...a) => { try { return await work(...a); } catch (
 
 // ---- 本の読み込み ----
 const nfc = s => s.normalize("NFC");
-const META = 1; // shelf に置く項目を変えたら上げる（次の読み直しで全冊を作り直す）
+const META = 2; // shelf に置く項目を変えたら上げる（次の読み直しで全冊を作り直す）
 async function walk(dir, path = "", out = []) {
   for await (const h of dir.values()) {
     if (h.name.startsWith(".")) continue;
@@ -714,7 +720,7 @@ async function importBooks(entries, source, quiet) {
         try { images[src] = hit ? await copyImage(hit, src) : kept[src]; } catch { images[src] = kept[src]; }
         if (!images[src]) { delete images[src]; missing++; }
       }
-      const card = { id, title: book.title, author: book.author, chars: book.total, modified: file.lastModified, bytes: file.size, source, missing, meta: META };
+      const card = { id, title: book.title, author: book.author, kana: book.kana, chars: book.total, modified: file.lastModified, bytes: file.size, source, missing, meta: META };
       await tx(["shelf", "texts"], "readwrite", (s, t) => { s.put(card); t.put({ id, text, images }); });
       cache.delete(id);
       old ? changed++ : added++;
@@ -786,12 +792,18 @@ async function load(id) {
 const CLOTH = [["#0d5c46", "#fff"], ["#23395d", "#fff"], ["#9c2f2f", "#fff"], ["#e0a526", "#201a08"], ["#4d5b63", "#fff"], ["#653a5b", "#fff"], ["#e3e0d6", "#26251f"], ["#2b6c8c", "#fff"]];
 const H = () => matchMedia("(max-width:640px)").matches ? 280 : 320;
 const hash = s => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.codePointAt(0) | 0; return h >>> 0; };
+const SORT = {
+  read: (a, b) => b.at - a.at || a.title.localeCompare(b.title, "ja"),
+  author: (a, b) => !a.author - !b.author || (a.kana || a.author).localeCompare(b.kana || b.author, "ja") || a.title.localeCompare(b.title, "ja"),
+};
+$("sort").onchange = guard(async e => { await setKv("sort", e.target.value); await drawShelf(); });
 const percent = r => r.done ? "読了" : r.at ? `${Math.floor(r.ratio * 100)}%` : "未読";
 async function drawShelf() {
-  const [cards, reading] = await Promise.all([all("shelf"), all("reading")]);
+  const [cards, reading, sort = "read"] = await Promise.all([all("shelf"), all("reading"), get("kv", "sort")]);
   const state = new Map(reading.map(r => [r.id, r]));
   const books = cards.map(b => ({ ...b, ...{ ratio: 0, at: 0, done: false }, ...pickState(state.get(b.id)) }))
-    .sort((a, b) => b.at - a.at || a.title.localeCompare(b.title, "ja"));
+    .sort(SORT[sort]);
+  document.querySelector(`#sort input[value=${sort}]`).checked = true;
   $("empty").hidden = books.length > 0;
   for (const id of ["find", "reload", "add"]) $(id).hidden = !books.length;
   // 色は本ごとに決め、かぶったら空いている色へずらす
@@ -804,16 +816,16 @@ async function drawShelf() {
     cloth.set(id, CLOTH[k]);
   }
   $("books").replaceChildren(...books.map(b => {
-    const h = hash(b.id), [c, i] = cloth.get(b.id), w = Math.round(Math.min(104, 50 + b.chars / 6000)), n = [...b.title].length;
+    const [c, i] = cloth.get(b.id), w = Math.round(Math.min(104, 50 + b.chars / 6000)), n = [...b.title].length;
     const room = H() - 62 - Math.min(125, [...b.author].length * 11), one = Math.floor(room / n);
     const f = Math.min(19, one >= 13 ? one : Math.max(12, Math.floor(room * 2 / (n + 2))));
     const spine = el("button", { className: "spine", title: b.title, ariaLabel: `${b.title}　${b.author}　${percent(b)}`, onclick: () => openBook(b.id) }, el("span", { className: "t" }, ...digits(b.title)), el("span", { className: "a" }, b.author));
     const li = el("li", { className: "book" }, el("div", { className: "stand" }, spine), el("div", { className: "state" }, percent(b)),
       b.source === "file" && el("button", { className: "drop", hidden: true, onclick: guard(() => removeBook(b)) }, "外す"));
-    for (const [k, v] of Object.entries({ "--w": w + "px", "--c": c, "--i": i, "--f": f + "px", "--short": h % 4 * 6 + "px", "--p": b.at ? `${8 + (b.done ? 1 : b.ratio) * 88}%` : "0" })) li.style.setProperty(k, v);
+    for (const [k, v] of Object.entries({ "--w": w + "px", "--c": c, "--i": i, "--f": f + "px", "--p": b.at ? `${8 + (b.done ? 1 : b.ratio) * 88}%` : "0" })) li.style.setProperty(k, v);
     return li;
   }), ...(books.some(b => b.source === "file") ? [el("li", { className: "tidy" }, el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"))] : []));
-  const last = books[0]?.at && !books[0].done ? books[0] : null;
+  const recent = [...books].sort(SORT.read)[0], last = recent?.at && !recent.done ? recent : null;
   $("resume").replaceChildren(...(last ? [el("section", { className: "resume" }, el("p", {}, "つづきから"), el("h2", {}, last.title), el("p", {}, `${last.chapter ? last.chapter + "　" : ""}${percent(last)}`), el("button", { className: "main", onclick: () => openBook(last.id) }, "読む"))] : []));
   await drawFound();
 }
@@ -829,6 +841,7 @@ let findRun = 0;
 async function drawFound() {
   const run = ++findRun, q = $("find").value.trim();
   $("books").hidden = $("resume").hidden = !!q;
+  $("sort").hidden = !!q || document.querySelectorAll(".spine").length < 2;
   if (!q) return $("found").replaceChildren();
   const out = [];
   for (const b of await all("shelf")) {
@@ -900,41 +913,46 @@ const AXES = {
   "tate-scroll": { start: (r, f) => f.right - r.right, get: s => -s.scrollLeft, set: (s, d) => { s.scrollLeft = -d; }, span: s => s.clientWidth, size: s => s.scrollWidth },
 };
 const stage = $("stage"), flow = $("flow");
-let book = null, marks = [], unit = -1, page = 0, pages = 1, stride = 1, axis = AXES["yoko-page"];
+let book = null, marks = [], shown = { from: 0, to: 0 }, page = 0, pages = 1, stride = 1, lead = 0, axis = AXES["yoko-page"];
 let pos = { b: 0, c: 0 }, trail = null, hits = [], leaves = new Map();
 
-function draw(u) {
-  unit = u;
-  const { from, to } = book.units[u], r = renderer(book, look.dir === "tate");
+const unitAt = b => book.units[Core.unitOf(book, b)];
+// ページ送りは章ごと、スクロールは1冊をつなげて描く
+function draw(at) {
+  const { from, to } = shown = look.flow === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate");
   leaves = new Map();
   const nodes = [];
-  for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; leaves.set(b, { el: n }); nodes.push(n); }
+  for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; if (book.units.length > 1 && b < book.units[0].to) n.classList.add("front"); leaves.set(b, { el: n }); nodes.push(n); }
   flow.replaceChildren(...nodes);
-  flow.classList.toggle("front", u === 0 && book.units.length > 1);
   // 図の寸法が決まってから割り付け直す
   const pics = [...flow.querySelectorAll("img")].filter(i => !i.complete);
-  if (pics.length) Promise.allSettled(pics.map(i => i.decode())).then(() => { if (unit === u && leaves.get(from)?.el === nodes[0]) layout(); });
+  if (pics.length) Promise.allSettled(pics.map(i => i.decode())).then(() => { if (book && leaves.get(from)?.el === nodes[0]) layout(); });
 }
 function layout() {
   const tate = look.dir === "tate", fs = +look.size;
-  axis = AXES[`${look.dir}-${look.move}`];
-  const side = innerWidth < 640 ? 22 : 48;
+  axis = AXES[`${look.dir}-${look.flow}`];
+  const side = Math.max(innerWidth < 640 ? 22 : 48, fs); // 行末からぶら下がる「、」「。」の1字ぶんは、必ず空ける
   const pad = getComputedStyle($("reader")), notch = (...k) => k.reduce((n, x) => n + parseFloat(pad[x]), 0);
   const W0 = innerWidth - side * 2 - notch("paddingLeft", "paddingRight"), H0 = $("reader").clientHeight - notch("paddingTop", "paddingBottom") - $("running").parentElement.offsetHeight - $("folio").parentElement.offsetHeight - 16;
   const gap = fs * 3, s = stage.style, f = flow.style;
   let W, H, col;
-  if (tate) { W = Math.min(W0, fs * 62); H = Math.min(H0, fs * 44); col = H; }
+  lead = axis.paged ? 0 : tate ? side : 12; // スクロールでは、画面の端と読んでいる行の間を少し空ける
+  if (tate) { W = axis.paged ? Math.min(W0, fs * 62) : W0 + side * 2; H = Math.min(H0 - fs, fs * 44); col = H; }
   else if (axis.paged && W0 >= fs * 58) { W = Math.min(W0, fs * 76 + gap); H = Math.min(H0, fs * 46); col = (W - gap) / 2; }
-  else { W = Math.min(W0, fs * 38); H = axis.paged ? Math.min(H0, fs * 52) : H0; col = W; }
+  else { W = Math.min(W0, fs * 38); H = axis.paged ? Math.min(H0, fs * 52) : H0 + 16; col = W; }
   W = Math.floor(W); H = Math.floor(H); col = Math.floor(col);
-  s.width = W + "px"; s.height = H + "px"; s.alignSelf = "center";
+  s.width = (axis.paged || tate ? W : W0 + side * 2) + "px"; s.height = H + "px"; s.alignSelf = "center";
+  // ぶら下がりの1字ぶん枠を外へ広げる。広げないと、Safariで句読点が切れたり、枠が行の向きにずれて行頭の字が隠れたりする
+  const hang = axis.paged || tate ? fs : 0;
+  s.paddingInlineEnd = hang + "px"; s.marginInlineEnd = -hang + "px";
   root.style.setProperty("--pw", (tate ? W : col) + "px");
   root.style.setProperty("--ph", H + "px");
   f.transform = "";
+  f.paddingBlock = lead + "px";
   if (axis.paged) Object.assign(f, { width: W + "px", height: H + "px", columnWidth: col + "px", columnGap: gap + "px", columnFill: "auto" });
-  else Object.assign(f, tate ? { width: "", height: H + "px", columnWidth: "", columnGap: "" } : { width: "", height: "", columnWidth: "", columnGap: "" });
+  else Object.assign(f, tate ? { width: "", height: H + "px", columnWidth: "", columnGap: "" } : { width: W + "px", height: "", columnWidth: "", columnGap: "" });
   stride = (tate ? H : W) + gap;
-  fitTables(tate ? W : col, H, tate);
+  fitTables(!tate ? col : axis.paged ? W : Infinity, H, tate);
   if (axis.paged) {
     const end = el("span"); // 終わりの位置を測る目印
     flow.append(end);
@@ -945,12 +963,12 @@ function layout() {
   paint();
 }
 function fitTables(w, h, tate) {
-  for (const box of flow.querySelectorAll(".tbl")) {
-    const t = box.firstElementChild;
-    const size = k => Math.max(0, ...[...t.getClientRects()].map(q => q[k])); // 段をまたぐ表は、断片ごとに測る
-    box.classList.remove("wide", "cut");
-    for (const k of ["", ".72em", ".64em"]) { t.style.fontSize = k; if (size("width") <= w + 1) break; }
-    const wide = size("width") > w + 1, tall = tate && size("height") > h + 1;
+  const tables = [...flow.querySelectorAll(".tbl")].map(box => ({ box, t: box.firstElementChild }));
+  const over = (t, k, max) => [...t.getClientRects()].some(q => q[k] > max + 1); // 段をまたぐ表は、断片ごとに測る
+  for (const { box, t } of tables) { box.classList.remove("wide", "cut"); t.style.fontSize = ""; }
+  // 1つ変えるたびに測ると表の数だけ割り付けが走るので、まとめて測ってからまとめて変える
+  for (const k of [".72em", ".64em"]) for (const { t } of tables.filter(x => over(x.t, "width", w))) t.style.fontSize = k;
+  for (const { box, wide, tall } of tables.map(x => ({ ...x, wide: over(x.t, "width", w), tall: tate && over(x.t, "height", h) }))) {
     box.classList.toggle("wide", wide);
     box.classList.toggle("cut", (wide || tall) && (axis.paged || tate));
   }
@@ -983,7 +1001,7 @@ function startOf(b, c, base) {
 }
 // いま見えている先頭の文字。二分探索で探す
 function firstFrom(edge) {
-  const base = flow.getBoundingClientRect(), { from, to } = book.units[unit];
+  const base = flow.getBoundingClientRect(), { from, to } = shown;
   let lo = from, hi = to - 1;
   while (lo < hi) { const mid = lo + hi + 1 >> 1; startOf(mid, 0, base) < edge - 1 ? lo = mid : hi = mid - 1; }
   if (startOf(lo, 0, base) >= edge - 1) return { b: lo, c: 0 };
@@ -994,7 +1012,7 @@ function firstFrom(edge) {
 function place(p) {
   const d = startOf(p.b, p.c, flow.getBoundingClientRect());
   if (axis.paged) setPage(Math.floor((d + 1) / stride), false, p);
-  else { axis.set(stage, Math.max(0, d)); moved(p); }
+  else { axis.set(stage, Math.max(0, d - lead)); moved(p); }
 }
 function setPage(n, animate, p) {
   const forward = n > page, moving = !!animate && !matchMedia("(prefers-reduced-motion:reduce)").matches, tate = look.dir === "tate";
@@ -1013,11 +1031,11 @@ function setPage(n, animate, p) {
   // 動いている途中でも、流れの中での位置関係は変わらない
   moved(p || firstFrom(page * stride));
 }
-const atEnd = () => unit === book.units.length - 1 && (axis.paged ? page >= pages - 1 : axis.get(stage) + axis.span(stage) >= axis.size(stage) - 4);
+const atEnd = () => shown.to === book.blocks.length && (axis.paged ? page >= pages - 1 : axis.get(stage) + axis.span(stage) >= axis.size(stage) - 4);
 let saveTimer = 0;
 function moved(p) {
   pos = p;
-  const u = book.units[unit], end = atEnd(), r = end ? 1 : Core.ratio(book, p);
+  const u = unitAt(p.b), end = atEnd(), r = end ? 1 : Core.ratio(book, p);
   $("running").textContent = u.title;
   const rest = book.units.reduce((n, x) => x.chapter === u.chapter ? Math.max(n, book.starts[x.to]) : n, 0) - book.starts[p.b] - p.c;
   $("folio").textContent = [axis.paged ? `${page + 1} / ${pages}` : "", `${Math.floor(r * 100)}%`, end ? "おわり" : `章の残り 約${Math.max(1, Math.round(rest / 500))}分`].filter(Boolean).join("　");
@@ -1031,7 +1049,7 @@ function savePos() {
   clearTimeout(saveTimer);
   saveTimer = 0;
   if (!book) return;
-  const end = atEnd(), rec = { pos, quote: Core.quoteAt(book, pos), ratio: end ? 1 : Core.ratio(book, pos), chapter: book.units[unit].title, at: Date.now() };
+  const end = atEnd(), rec = { pos, quote: Core.quoteAt(book, pos), ratio: end ? 1 : Core.ratio(book, pos), chapter: unitAt(pos.b).title, at: Date.now() };
   return updateReading(book.id, old => ({ ...rec, done: end || !!old.done && rec.ratio > .9 })).catch(console.error);
 }
 const flush = () => { if (saveTimer) savePos(); };
@@ -1041,9 +1059,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 function go(p, jump) {
   p = Core.clamp(book, p);
   if (jump) { trail = pos; $("undo").hidden = false; $("reader").classList.add("bars"); }
-  const u = Core.unitOf(book, p.b);
   pos = p;
-  if (u !== unit) { draw(u); layout(); } else { place(p); paint(); }
+  if (p.b < shown.from || p.b >= shown.to) { draw(p.b); layout(); } else { place(p); paint(); }
 }
 const endTrail = () => { trail = null; $("undo").hidden = true; };
 function turn(d) {
@@ -1055,30 +1072,28 @@ function turn(d) {
     const step = axis.span(stage) * .88 * d;
     return stage.scrollBy({ [look.dir === "tate" ? "left" : "top"]: look.dir === "tate" ? -step : step, behavior: "smooth" });
   }
-  const u = unit + d;
-  if (u < 0) return toast("ここが最初です。");
-  if (u >= book.units.length) return toast("この本はここで終わりです。");
-  draw(u);
-  if (d > 0) pos = { b: book.units[u].from, c: 0 };
-  else { const b = book.units[u].to - 1; pos = { b, c: Math.max(0, book.texts[b].length - 1) }; }
+  const b = d > 0 ? shown.to : shown.from - 1;
+  if (b < 0) return toast("ここが最初です。");
+  if (b >= book.blocks.length) return toast("この本はここで終わりです。");
+  pos = { b, c: d > 0 ? 0 : Math.max(0, book.texts[b].length - 1) };
+  draw(b);
   layout();
-  if (d < 0) axis.paged ? setPage(pages - 1) : axis.set(stage, axis.size(stage));
+  if (d < 0) setPage(pages - 1);
 }
 let scrollTick = 0;
 stage.addEventListener("scroll", () => {
   if (axis.paged || !book || scrollTick) return;
-  scrollTick = requestAnimationFrame(() => { scrollTick = 0; if (book && !axis.paged) moved(firstFrom(axis.get(stage))); });
+  scrollTick = requestAnimationFrame(() => { scrollTick = 0; if (book && !axis.paged) moved(firstFrom(axis.get(stage) + lead)); });
 });
 // 送る量の大きいホイールでも、1回の操作で1ページだけ送る
 let wheelAt = 0;
-stage.addEventListener("wheel", e => {
+$("reader").addEventListener("wheel", e => {
   if (e.ctrlKey) return;
+  if (!axis.paged) $("reader").classList.remove("bars");
   const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX * (look.dir === "tate" ? -1 : 1) : e.deltaY;
-  if (axis === AXES["tate-scroll"]) {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft -= e.deltaY; }
-    return;
-  }
-  if (!axis.paged) return;
+  // 縦書きでは縦のホイールも横に流す。本文の外（余白）で回しても動かす
+  if (axis === AXES["tate-scroll"] && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft -= e.deltaY; return; }
+  if (!axis.paged) { if (!stage.contains(e.target)) stage.scrollBy(e.deltaX, e.deltaY); return; }
   e.preventDefault();
   const now = e.timeStamp, quiet = now - wheelAt > 180;
   if (Math.abs(d) < 4) return;
@@ -1089,7 +1104,7 @@ stage.addEventListener("wheel", e => {
 // ---- マーカー・メモ・しおり ----
 function paint() {
   if (!CSS.highlights) return;
-  const { from, to } = book.units[unit];
+  const { from, to } = shown;
   const inUnit = m => m.b < to && (m.eb ?? m.b) >= from;
   const span = m => rangeOf(m.b < from ? { b: from, c: 0 } : m, m.eb >= to ? { b: to - 1, c: book.texts[to - 1].length } : { b: m.eb, c: m.ec });
   const live = marks.filter(m => m.kind === "text" && !m.lost && inUnit(m));
@@ -1110,9 +1125,9 @@ async function changeMarks(change) {
 const putMark = m => changeMarks(list => [...list.filter(x => x.id !== m.id), m]);
 const dropMark = async m => { await changeMarks(list => list.filter(x => x.id !== m.id)); toast("消しました。", "元に戻す", guard(() => book && putMark(m))); };
 function markHere() {
-  const { from, to } = book.units[unit], here = marks.filter(m => m.kind === "page" && !m.lost && m.b >= from && m.b < to);
+  const { from, to } = shown, here = marks.filter(m => m.kind === "page" && !m.lost && m.b >= from && m.b < to);
   if (!here.length) return null;
-  const base = flow.getBoundingClientRect(), a = axis.paged ? page * stride : axis.get(stage), z = a + (axis.paged ? stride : axis.span(stage));
+  const base = flow.getBoundingClientRect(), a = axis.paged ? page * stride : axis.get(stage) + lead, z = a + (axis.paged ? stride : axis.span(stage));
   return here.find(m => { const d = startOf(m.b, m.c, base) + 1; return d >= a && d < z; });
 }
 $("page").onclick = guard(async () => {
@@ -1186,7 +1201,7 @@ let down = null, swiped = false, unpicking = false;
 // 縦書きのページが動いている間は、どこを触っても html に届く。それも読む画面への操作として受ける
 const onReader = e => book && (e.target === root || $("reader").contains(e.target));
 addEventListener("pointerdown", e => { if (!onReader(e)) return; swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" || e.target.closest(".tools") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
-addEventListener("pointercancel", () => { down = null; });
+addEventListener("pointercancel", e => { down = null; if (book && !axis.paged && stage.contains(e.target)) $("reader").classList.remove("bars"); }); // 指でのスクロールが始まった
 addEventListener("pointerup", e => {
   if (!down || !axis.paged) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
@@ -1287,7 +1302,7 @@ const PANELS = {
       ...Object.entries(choices).map(([v, label]) => el("label", {}, el("input", { type: "radio", name: key, value: v, checked: look[key] === v, onchange: guard(async () => {
         look = { ...look, [key]: v };
         applyLook();
-        if (key !== "theme") { if (key === "dir") draw(unit); layout(); }
+        if (key !== "theme") { if (key === "dir" || key === "flow") draw(pos.b); layout(); }
         await setKv("look", look);
       }) }), el("span", {}, label))))));
   }],
@@ -1335,7 +1350,7 @@ const route = guard(async () => {
   $("toast").hidden = true;
   endTrail();
   $("reader").classList.add("bars");
-  draw(Core.unitOf(book, pos.b));
+  draw(pos.b);
   layout();
   stage.focus({ preventScroll: true });
   if (ask.query) openPanel("search", ask.query);
