@@ -59,6 +59,7 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 .drag #shelf{outline:3px dashed var(--accent);outline-offset:-12px}
 
 /* 読む画面。柱（上）と頁番号（下）の場所に、必要なときだけ操作を重ねる */
+html:has(#reader:not([hidden],.scroll)){touch-action:pan-y pinch-zoom}
 #reader{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #reader>header,#reader>footer{display:grid;align-items:center;min-height:52px;padding-inline:12px}
 #reader>*>.quiet,#reader>*>.tools{grid-area:1/1;transition:opacity .15s}
@@ -79,6 +80,17 @@ footer .tools{gap:14px;padding-inline:12px;justify-content:center}
 #flow{font-size:var(--fs);line-height:var(--lead);font-family:var(--face);line-break:strict;overflow-wrap:anywhere;text-align:justify;text-autospace:normal;text-spacing-trim:normal;hanging-punctuation:allow-end;orphans:1;widows:1}
 #flow.turning{transition:transform .2s ease-out}
 .tate #stage,.tate #flow{writing-mode:vertical-rl}
+/* 縦書きのページは下へ並べて組むので、前後のページの写しを左右に動かして、次のページを左から入れる */
+.tate #stage{view-transition-name:page}
+::view-transition{pointer-events:none}
+::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-old(root){display:none}
+::view-transition-group(page){animation:none;overflow:clip}
+::view-transition-old(page),::view-transition-new(page){mix-blend-mode:normal;animation:.2s ease-out both}
+::view-transition-old(page){animation-name:page-out}
+::view-transition-new(page){animation-name:page-in}
+@keyframes page-out{to{transform:translateX(calc(var(--turn) * (100% + 48px)))}}
+@keyframes page-in{from{transform:translateX(calc(var(--turn) * (-100% - 48px)))}}
 .leaf,#flow p,#flow :is(h1,h2,h3,h4,h5,h6),td,th{white-space:pre-line}
 #flow p{text-indent:1em}
 #flow p.open{text-indent:.5em}
@@ -985,13 +997,19 @@ function place(p) {
   else { axis.set(stage, Math.max(0, d)); moved(p); }
 }
 function setPage(n, animate, p) {
+  const forward = n > page, moving = !!animate && !matchMedia("(prefers-reduced-motion:reduce)").matches, tate = look.dir === "tate";
   page = Math.max(0, Math.min(pages - 1, n));
-  flow.classList.toggle("turning", !!animate);
-  flow.style.transform = page ? axis.shift(page * stride) : "";
-  if (animate && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
-    clearTimeout(setPage.timer);
-    setPage.timer = setTimeout(() => flow.classList.remove("turning"), 240);
-  } else flow.classList.remove("turning");
+  const show = () => { if (axis.paged) flow.style.transform = page ? axis.shift(page * stride) : ""; }; // 後から呼ばれても、その時点のページを出す
+  clearTimeout(setPage.timer);
+  flow.classList.toggle("turning", moving && !tate);
+  if (moving && tate && document.startViewTransition) {
+    root.style.setProperty("--turn", forward ? 1 : -1);
+    const t = document.startViewTransition(show);
+    for (const p of [t.ready, t.finished]) p.catch(() => {}); // 続けてめくると前の動きは打ち切られる
+  } else {
+    show();
+    if (moving) setPage.timer = setTimeout(() => flow.classList.remove("turning"), 240);
+  }
   // 動いている途中でも、流れの中での位置関係は変わらない
   moved(p || firstFrom(page * stride));
 }
@@ -1165,9 +1183,11 @@ function markAtPoint(x, y) {
 
 // ---- 触る操作 ----
 let down = null, swiped = false, unpicking = false;
-stage.addEventListener("pointerdown", e => { swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
-stage.addEventListener("pointercancel", () => { down = null; });
-stage.addEventListener("pointerup", e => {
+// 縦書きのページが動いている間は、どこを触っても html に届く。それも読む画面への操作として受ける
+const onReader = e => book && (e.target === root || $("reader").contains(e.target));
+addEventListener("pointerdown", e => { if (!onReader(e)) return; swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" || e.target.closest(".tools") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+addEventListener("pointercancel", () => { down = null; });
+addEventListener("pointerup", e => {
   if (!down || !axis.paged) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
   down = null;
@@ -1175,7 +1195,8 @@ stage.addEventListener("pointerup", e => {
   swiped = true;
   turn((dx < 0 ? 1 : -1) * (look.dir === "tate" ? -1 : 1));
 });
-$("reader").addEventListener("click", guard(async e => {
+addEventListener("click", guard(async e => {
+  if (!onReader(e)) return;
   if (swiped || unpicking) { swiped = unpicking = false; return; } // 選択を外すための1回ではめくらない
   if (e.target.closest(".tools")) return;
   const t = e.target, ref = t.closest(".ref"), note = t.closest(".fn"), table = t.closest(".tbl");
