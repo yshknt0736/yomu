@@ -60,7 +60,9 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 .drag #shelf{outline:3px dashed var(--accent);outline-offset:-12px}
 
 /* 読む画面。柱（上）と頁番号（下）の場所に、必要なときだけ操作を重ねる */
-html:has(#reader:not([hidden],.scroll)){touch-action:pan-y pinch-zoom}
+/* なぞってめくる向きは、ブラウザに動かさせない。拡大している間は、なぞると見る場所が動く */
+html:not(.zoomed):has(#reader:not([hidden],.scroll)),html:not(.zoomed) #reader:not(.scroll) #stage{touch-action:pinch-zoom}
+html:not(.zoomed):has(#reader.tate:not([hidden],.scroll)),html:not(.zoomed) #reader.tate:not(.scroll) #stage{touch-action:pan-y pinch-zoom}
 #reader{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #reader>header,#reader>footer{display:grid;align-items:center;min-height:52px;padding-inline:12px}
 #reader>*>.quiet,#reader>*>.tools{grid-area:1/1;transition:opacity .15s}
@@ -75,26 +77,25 @@ footer .tools{gap:14px;padding-inline:12px;justify-content:center}
 #seek{flex:0 1 640px;accent-color:var(--accent);height:44px}
 .tate #seek{direction:rtl}
 #where{min-width:3em;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
-#stage{box-sizing:content-box;position:relative;overflow:clip;justify-self:center;outline:0;touch-action:pan-y pinch-zoom}
-.scroll #stage{overflow:hidden auto;touch-action:auto;overscroll-behavior:contain}
+#stage{box-sizing:content-box;position:relative;overflow:clip;justify-self:center;outline:0}
+.scroll #stage{overflow:hidden auto;overscroll-behavior:contain}
 .scroll.tate #stage{overflow:auto hidden}
 .scroll #flow{margin-inline:auto}
 .scroll #flow :is(h1,h2):not(:first-child){margin-block-start:3.2em}
 
 #flow{font-size:var(--fs);line-height:var(--lead);font-family:var(--face);line-break:strict;overflow-wrap:anywhere;text-align:justify;text-autospace:normal;text-spacing-trim:normal;hanging-punctuation:allow-end;orphans:1;widows:1}
-#flow.turning{transition:transform .2s ease-out}
 .tate #stage,.tate #flow{writing-mode:vertical-rl}
-/* 縦書きのページは下へ並べて組むので、前後のページの写しを左右に動かして、次のページを左から入れる */
-.tate #stage{view-transition-name:page}
+/* 組んだページの並び（横書きは右へ、縦書きは下へ）とめくる向きは違うので、前後のページの写しを動かす。横書きは次のページが下から、縦書きは左から入る */
+#reader:not(.scroll) #stage{view-transition-name:page}
 ::view-transition{pointer-events:none}
-::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none}
-::view-transition-old(root){display:none}
+/* 動かすのは本文だけ。画面全体まで写しにすると、動いている間、ボタンもホイールも効かなくなる */
+:root{view-transition-name:none}
 ::view-transition-group(page){animation:none;overflow:clip}
 ::view-transition-old(page),::view-transition-new(page){mix-blend-mode:normal;animation:.2s ease-out both}
 ::view-transition-old(page){animation-name:page-out}
 ::view-transition-new(page){animation-name:page-in}
-@keyframes page-out{to{transform:translateX(calc(var(--turn) * (100% + 48px)))}}
-@keyframes page-in{from{transform:translateX(calc(var(--turn) * (-100% - 48px)))}}
+@keyframes page-out{to{transform:translate(calc(var(--tx) * (100% + 48px)),calc(var(--ty) * (100% + 48px)))}}
+@keyframes page-in{from{transform:translate(calc(var(--tx) * (-100% - 48px)),calc(var(--ty) * (-100% - 48px)))}}
 .leaf,#flow p,#flow :is(h1,h2,h3,h4,h5,h6),td,th{white-space:pre-line}
 #flow p{text-indent:1em}
 #flow p.open{text-indent:.5em}
@@ -632,13 +633,13 @@ const updateReading = (id, change) => tx("reading", "readwrite", s => {
 const LOOK = {
   theme: ["紙の色", { auto: "自動", shiro: "白", kinari: "生成り", kuro: "黒" }],
   dir: ["組み方", { yoko: "横書き", tate: "縦書き" }],
-  flow: ["送り方", { scroll: "スクロール", page: "ページ" }],
+  feed: ["送り方", { page: "ページ", scroll: "スクロール" }],
   size: ["文字の大きさ", { 15: "極小", 17: "小", 19: "中", 22: "大", 26: "特大" }],
   lead: ["行間", { 1.65: "狭い", 1.9: "ふつう", 2.2: "広い" }],
   face: ["書体", { min: "明朝", go: "ゴシック" }],
 };
 const FACE = { min: '"Hiragino Mincho ProN","Yu Mincho",YuMincho,"Noto Serif JP",serif', go: '"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif' };
-let look = { theme: "auto", dir: "yoko", flow: "scroll", size: "19", lead: "1.9", face: "min" };
+let look = { theme: "auto", dir: "yoko", feed: "page", size: "19", lead: "1.9", face: "min" };
 const night = matchMedia("(prefers-color-scheme: dark)");
 function applyLook() {
   root.dataset.theme = look.theme === "auto" ? night.matches ? "kuro" : "shiro" : look.theme;
@@ -647,7 +648,7 @@ function applyLook() {
   root.style.setProperty("--face", FACE[look.face]);
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--bg").trim();
   $("reader").classList.toggle("tate", look.dir === "tate");
-  $("reader").classList.toggle("scroll", look.flow === "scroll");
+  $("reader").classList.toggle("scroll", look.feed === "scroll");
 }
 night.addEventListener("change", applyLook);
 
@@ -919,7 +920,7 @@ let pos = { b: 0, c: 0 }, trail = null, hits = [], leaves = new Map();
 const unitAt = b => book.units[Core.unitOf(book, b)];
 // ページ送りは章ごと、スクロールは1冊をつなげて描く
 function draw(at) {
-  const { from, to } = shown = look.flow === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate");
+  const { from, to } = shown = look.feed === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate");
   leaves = new Map();
   const nodes = [];
   for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; if (book.units.length > 1 && b < book.units[0].to) n.classList.add("front"); leaves.set(b, { el: n }); nodes.push(n); }
@@ -930,7 +931,7 @@ function draw(at) {
 }
 function layout() {
   const tate = look.dir === "tate", fs = +look.size;
-  axis = AXES[`${look.dir}-${look.flow}`];
+  axis = AXES[`${look.dir}-${look.feed}`];
   const side = Math.max(innerWidth < 640 ? 22 : 48, fs); // 行末からぶら下がる「、」「。」の1字ぶんは、必ず空ける
   const pad = getComputedStyle($("reader")), notch = (...k) => k.reduce((n, x) => n + parseFloat(pad[x]), 0);
   const W0 = innerWidth - side * 2 - notch("paddingLeft", "paddingRight"), H0 = $("reader").clientHeight - notch("paddingTop", "paddingBottom") - $("running").parentElement.offsetHeight - $("folio").parentElement.offsetHeight - 16;
@@ -1015,19 +1016,16 @@ function place(p) {
   else { axis.set(stage, Math.max(0, d - lead)); moved(p); }
 }
 function setPage(n, animate, p) {
-  const forward = n > page, moving = !!animate && !matchMedia("(prefers-reduced-motion:reduce)").matches, tate = look.dir === "tate";
+  const forward = n > page, moving = !!animate && !matchMedia("(prefers-reduced-motion:reduce)").matches;
   page = Math.max(0, Math.min(pages - 1, n));
   const show = () => { if (axis.paged) flow.style.transform = page ? axis.shift(page * stride) : ""; }; // 後から呼ばれても、その時点のページを出す
-  clearTimeout(setPage.timer);
-  flow.classList.toggle("turning", moving && !tate);
-  if (moving && tate && document.startViewTransition) {
-    root.style.setProperty("--turn", forward ? 1 : -1);
+  if (moving && document.startViewTransition) {
+    const tate = look.dir === "tate", way = forward ? 1 : -1;
+    root.style.setProperty("--tx", tate ? way : 0);
+    root.style.setProperty("--ty", tate ? 0 : -way);
     const t = document.startViewTransition(show);
     for (const p of [t.ready, t.finished]) p.catch(() => {}); // 続けてめくると前の動きは打ち切られる
-  } else {
-    show();
-    if (moving) setPage.timer = setTimeout(() => flow.classList.remove("turning"), 240);
-  }
+  } else show();
   // 動いている途中でも、流れの中での位置関係は変わらない
   moved(p || firstFrom(page * stride));
 }
@@ -1198,17 +1196,19 @@ function markAtPoint(x, y) {
 
 // ---- 触る操作 ----
 let down = null, swiped = false, unpicking = false;
-// 縦書きのページが動いている間は、どこを触っても html に届く。それも読む画面への操作として受ける
+const zoomed = () => visualViewport.scale > 1.01;
+visualViewport.addEventListener("resize", () => root.classList.toggle("zoomed", zoomed()));
+// めくる写しを撮る一瞬は、どこを触っても html に届く。それも読む画面への操作として受ける
 const onReader = e => book && (e.target === root || $("reader").contains(e.target));
 addEventListener("pointerdown", e => { if (!onReader(e)) return; swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" || e.target.closest(".tools") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
 addEventListener("pointercancel", e => { down = null; if (book && !axis.paged && stage.contains(e.target)) $("reader").classList.remove("bars"); }); // 指でのスクロールが始まった
 addEventListener("pointerup", e => {
-  if (!down || !axis.paged) return;
-  const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
+  if (!down || !axis.paged || zoomed()) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t, tate = look.dir === "tate", along = tate ? dx : -dy, across = tate ? dy : dx;
   down = null;
-  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 700 || !getSelection().isCollapsed) return;
+  if (Math.abs(along) < 40 || Math.abs(along) < Math.abs(across) * 1.5 || dt > 700 || !getSelection().isCollapsed) return;
   swiped = true;
-  turn((dx < 0 ? 1 : -1) * (look.dir === "tate" ? -1 : 1));
+  turn(Math.sign(along)); // 縦書きは右へ、横書きは上へなぞると次のページ
 });
 addEventListener("click", guard(async e => {
   if (!onReader(e)) return;
@@ -1302,7 +1302,7 @@ const PANELS = {
       ...Object.entries(choices).map(([v, label]) => el("label", {}, el("input", { type: "radio", name: key, value: v, checked: look[key] === v, onchange: guard(async () => {
         look = { ...look, [key]: v };
         applyLook();
-        if (key !== "theme") { if (key === "dir" || key === "flow") draw(pos.b); layout(); }
+        if (key !== "theme") { if (key === "dir" || key === "feed") draw(pos.b); layout(); }
         await setKv("look", look);
       }) }), el("span", {}, label))))));
   }],
