@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d5c46'/%3E%3Cpath d='M14 14h11v36H14zM27 20h9v30h-9z' fill='%23fff'/%3E%3Cpath d='M39 16l9-2 6 34-9 2z' fill='%23fff'/%3E%3Cpath d='M17 14h5v17l-2.500-3-2.500 3z' fill='%23f2b705'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yomu">
+<meta name="theme-color" content="#ffffff">
+<title>Yomu</title>
+<style>
+:root{color-scheme:light;
+  --bg:#fff;--ink:#17201c;--sub:#5d6963;--line:#d8dedb;--soft:#eef2f0;--accent:#0d5c46;--on:#fff;--board:#b9c3be;
+  --mark:#ffe27a;--memo:#bfe6d5;--hit:#ffb36b;--ribbon:#f2b705;--shade:0 8px 32px #0003;--h:320px}
+:root[data-theme=kinari]{--bg:#f5eedd;--ink:#352d20;--sub:#6f6450;--line:#dccfb4;--soft:#eae0c9;--accent:#5b4417;--on:#fff;--board:#c9b88f;--mark:#f8d458;--memo:#bcdcc0;--hit:#f7a65c}
+:root[data-theme=kuro]{color-scheme:dark;--bg:#101513;--ink:#ccd3cf;--sub:#8f9b95;--line:#2b3430;--soft:#1c2421;--accent:#7fcfb1;--on:#0b1f18;--board:#3a4641;--mark:#6b5400;--memo:#1d5a45;--hit:#8a4a12;--shade:0 8px 32px #000a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:8px;padding:0 16px;background:none;font-weight:600;white-space:nowrap}
+.main{background:var(--accent);color:var(--on)}
+.plain{background:var(--soft)}
+:focus-visible{outline:3px solid var(--ribbon);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+
+/* 本棚 */
+#shelf{max-width:1080px;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(20px,4vw) 48px}
+.top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.top h1{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-right:auto}
+input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);appearance:none}
+.top input{flex:0 1 260px}
+.resume{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 24px;align-items:center;margin-top:28px;padding:22px 24px;border-radius:12px;background:var(--soft)}
+.resume h2{font-size:clamp(20px,3vw,26px);line-height:1.4;text-wrap:balance}
+.resume p{color:var(--sub);font-size:14px}
+.resume button{grid-column:2;grid-row:1/span 3}
+/* 本は背表紙で並べる。厚みが文字数、しおり紐の長さが読んだ割合 */
+#books{display:flex;flex-wrap:wrap;background:repeating-linear-gradient(#0000 0 var(--h),var(--board) 0 calc(var(--h) + 8px),#0000 0 calc(var(--h) + 60px));list-style:none;margin:36px 0 0;padding:0}
+.book{position:relative;padding:0 3px;width:calc(var(--w) + 6px)}
+.stand{height:calc(var(--h) + 8px);display:flex;align-items:flex-end;padding-bottom:8px}
+.spine{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:var(--w);height:calc(var(--h) - var(--short));padding:20px 0 14px;border-radius:3px 3px 0 0;background:var(--c);color:var(--i);white-space:normal;overflow:hidden;transition:transform .16s}
+.spine span{writing-mode:vertical-rl;text-align:start;line-height:1.3;overflow:hidden;overflow-wrap:anywhere}
+.spine .t{font-weight:700;font-size:var(--f);max-width:calc(100% - 14px);flex:1}
+.spine .a{margin-top:8px;font-size:11px;font-weight:500;max-height:125px;opacity:.85;white-space:nowrap}
+.spine::before{content:"";position:absolute;top:0;right:5px;width:5px;height:var(--p);background:var(--ribbon)}
+.spine:hover,.spine:focus-visible{transform:translateY(-8px)}
+.state{height:52px;padding-top:6px;text-align:center;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.tidy{flex-basis:100%}
+.book .drop{position:absolute;top:0;left:50%;translate:-50% 0;z-index:1;min-height:36px;padding:0 10px;background:var(--ink);color:var(--bg);font-size:13px}
+.empty{margin-top:12vh;max-width:34em}
+.empty h2{font-size:26px;line-height:1.5}
+.empty p{margin:12px 0 24px;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.drag #shelf{outline:3px dashed var(--accent);outline-offset:-12px}
+
+/* 読む画面。柱（上）と頁番号（下）の場所に、必要なときだけ操作を重ねる */
+#reader{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#reader>header,#reader>footer{display:grid;align-items:center;min-height:52px;padding-inline:12px}
+#reader>*>.quiet,#reader>*>.tools{grid-area:1/1;transition:opacity .15s}
+.quiet{justify-self:center;max-width:min(90%,46em);font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.tools{display:flex;align-items:center;gap:2px;opacity:0;pointer-events:none;background:var(--bg);width:100%}
+.tools button{flex:none;padding-inline:12px}
+.tools #back{margin-right:auto}
+.tools [aria-pressed=true]{background:var(--ribbon);color:#17201c}
+#reader.bars .tools,.tools:focus-within{opacity:1;pointer-events:auto}
+@media(hover:hover){#reader>header:hover .tools,#reader>footer:hover .tools{opacity:1;pointer-events:auto}}
+footer .tools{gap:14px;padding-inline:12px;justify-content:center}
+#seek{flex:0 1 640px;accent-color:var(--accent);height:44px}
+.tate #seek{direction:rtl}
+#where{min-width:3em;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+#stage{position:relative;overflow:clip;justify-self:center;outline:0;touch-action:pan-y pinch-zoom}
+.scroll #stage{overflow:auto;touch-action:auto;overscroll-behavior:contain}
+
+#flow{font-size:var(--fs);line-height:var(--lead);font-family:var(--face);line-break:strict;overflow-wrap:anywhere;text-align:justify;text-autospace:normal;text-spacing-trim:normal;hanging-punctuation:allow-end;orphans:1;widows:1}
+#flow.turning{transition:transform .2s ease-out}
+.tate #stage,.tate #flow{writing-mode:vertical-rl}
+.leaf,#flow p,#flow :is(h1,h2,h3,h4,h5,h6),td,th{white-space:pre-line}
+#flow p{text-indent:1em}
+#flow p.open{text-indent:.5em}
+#flow :is(p.flat,li p,blockquote p),#flow.front p{text-indent:0}
+#flow.front{text-align:start}
+#flow.front p{margin-block:.4em}
+#flow :is(h1,h2,h3,h4,h5,h6){font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;font-weight:700;line-height:1.5;text-align:start;text-wrap:balance;word-break:auto-phrase;break-after:avoid;break-inside:avoid;margin:0}
+#flow :is(h1,h2){font-size:1.4em;margin-block:.4em 1.6em}
+#flow h3{font-size:1.18em;margin-block:1.9em .8em}
+#flow h4{font-size:1.04em;margin-block:1.7em .6em}
+#flow :is(h5,h6){font-size:1em;margin-block:1.4em .4em}
+#flow>:first-child{margin-block-start:0}
+#flow :is(ul,ol){margin-block:.7em;padding-inline-start:1.8em;margin-inline:0}
+#flow li :is(ul,ol){margin-block:0}
+#flow blockquote{margin-block:1em;margin-inline:0;padding-inline-start:1em;border-inline-start:3px solid var(--line);font-size:.92em}
+#flow pre{margin-block:1em;font:.85em/1.6 ui-monospace,monospace;white-space:pre-wrap;text-align:start}
+#flow hr{border:0;block-size:2.4em;margin:0}
+#flow figure{margin-block:1em;margin-inline:0;text-align:center;break-inside:avoid}
+#flow img{max-width:100%;max-height:calc(var(--ph) * .8);vertical-align:middle;cursor:zoom-in}
+.noimg{display:inline-block;padding:.6em 1em;border:1px dashed var(--line);font:14px/1.6 sans-serif;color:var(--sub);text-indent:0}
+.noimg::before{content:attr(data-label)}
+a,.ref{color:var(--accent);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;cursor:pointer}
+rt::before{content:attr(data-rt)}
+.fn{min-height:0;padding:0 .3em;margin:0 .1em;border-radius:4px;background:var(--soft);color:var(--accent);font:600 .7em/1.6 sans-serif;vertical-align:super;text-indent:0}
+.fn::before{content:"注" attr(data-n)}
+.tcy{text-combine-upright:all}
+mark{background:var(--mark);color:inherit}
+::highlight(marks){background-color:var(--mark)}
+::highlight(memos){background-color:var(--memo)}
+::highlight(hits){background-color:var(--hit)}
+
+.tbl{position:relative;margin-block:1em;text-indent:0;cursor:zoom-in}
+table{border-collapse:collapse;font:.8em/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;text-align:start;margin-inline:auto;white-space:normal}
+td,th{border-block:1px solid var(--line);padding:.35em .7em;vertical-align:top;overflow-wrap:break-word}
+th{font-weight:700;border-block-end:2px solid var(--sub)}
+tr{break-inside:avoid}
+.tate #flow img{max-width:calc(var(--pw) * .8);max-height:100%}
+.tate .tbl{writing-mode:horizontal-tb;width:max-content;max-width:var(--pw);max-height:var(--ph);overflow:clip;margin:0 1em}
+.tbl.wide{overflow-x:clip}
+.scroll:not(.tate) .tbl.wide{overflow-x:auto}
+.tbl.cut::after{content:"表の全体を見る";position:absolute;right:0;bottom:0;padding:2px 12px;border-radius:6px;background:var(--accent);color:var(--on);font:600 13px/2 sans-serif}
+
+/* 選んだ文字への操作・知らせ */
+#pick{position:fixed;z-index:5;display:flex;padding:4px;border-radius:10px;background:var(--ink);color:var(--bg);box-shadow:var(--shade)}
+#pick button{padding-inline:14px}
+#toast{position:fixed;inset:auto 0 calc(64px + env(safe-area-inset-bottom));z-index:6;margin:auto;width:fit-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:8px;padding:4px 16px;min-height:44px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px}
+#toast button{color:inherit;text-decoration:underline;text-underline-offset:.2em;padding-inline:8px}
+
+dialog{color:var(--ink);background:var(--bg);border:0;padding:0;box-shadow:var(--shade)}
+dialog::backdrop{background:#0000}
+#panel{margin:0 0 0 auto;width:min(420px,100%);height:100%;max-width:none;max-height:none;border-left:1px solid var(--line)}
+#panel[open]{display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(8px,env(safe-area-inset-top)) 8px 8px 20px}
+.bar h2{font-size:18px}
+.body{flex:1;overflow:auto;overscroll-behavior:contain;padding:4px 20px max(24px,env(safe-area-inset-bottom))}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.list button{display:block;width:100%;min-height:44px;padding:9px 10px;text-align:start;white-space:normal;font-weight:400;line-height:1.55;overflow-wrap:anywhere}
+.list button:hover{background:var(--soft)}
+.list .lv1{font-weight:700}
+.list .lv2{padding-left:28px;font-size:14px;color:var(--sub)}
+.list .now{background:var(--soft);box-shadow:inset 4px 0 var(--ribbon);color:var(--ink)}
+.list small{display:block;color:var(--sub);font-size:13px}
+.list b{background:var(--hit);font-weight:inherit}
+.list .q{box-shadow:inset 4px 0 var(--mark)}.list .m{box-shadow:inset 4px 0 var(--memo)}.list .p{box-shadow:inset 4px 0 var(--ribbon)}
+.list .memo{display:block;margin-top:4px;font-weight:600}
+.dim{color:var(--sub);font-size:14px;margin-block:12px}
+fieldset{border:0;margin:0 0 20px;padding:0}
+legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
+.opts{display:flex;gap:6px}
+.opts label{position:relative;flex:1}
+.opts input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.opts span{display:grid;place-items:center;min-height:44px;border-radius:8px;background:var(--soft);font-weight:600;font-size:15px}
+.opts input:checked+span{background:var(--accent);color:var(--on)}
+.opts input:focus-visible+span{outline:3px solid var(--ribbon);outline-offset:2px}
+#card{width:min(460px,calc(100% - 32px));max-height:80%;border-radius:12px;padding:20px;overflow:auto;border:1px solid var(--line)}
+#card blockquote{margin:0 0 14px;padding-left:12px;border-left:4px solid var(--mark);font-size:14px;max-height:9em;overflow:auto;white-space:pre-line}
+#card textarea{width:100%;min-height:7em;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:vertical}
+#card .row{margin-top:14px}
+#card .row .last{margin-left:auto}
+#card .note{line-height:1.8}
+#view{width:100%;height:100%;max-width:none;max-height:none;overflow:auto}
+#view .close{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;z-index:1;box-shadow:var(--shade)}
+#view .in{min-width:100%;min-height:100%;width:max-content;display:grid;place-content:center;padding:68px 24px 32px}
+#view img{max-width:calc(100vw - 48px);max-height:calc(100dvh - 100px);background:#fff}
+#view table{font-size:15px}
+#view td,#view th{max-width:22em}
+@media(max-width:640px){
+  .top input{flex:1 0 100%;order:9}
+  .resume{grid-template-columns:1fr;padding:18px}.resume button{grid-column:1;grid-row:auto;margin-top:12px}
+  :root{--h:280px}
+  .tools button{padding-inline:10px}
+  #panel{border:0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="shelf">
+  <div class="top">
+    <h1>Yomu</h1>
+    <input type="search" id="find" placeholder="本と本文を検索" aria-label="本と本文を検索" autocomplete="off">
+    <button class="plain" id="reload">読み直す</button>
+    <button class="plain" id="add">本を追加</button>
+  </div>
+  <div id="resume"></div>
+  <ul id="books"></ul>
+  <ul class="list" id="found"></ul>
+  <div class="empty" id="empty" hidden>
+    <h2>本のフォルダを選ぶと、ここに並びます。</h2>
+    <p>中にあるマークダウン（.md）を1ファイル1冊として読み込みます。元のファイルは書き換えません。本の中身はこのブラウザの中だけに置き、どこにも送りません。</p>
+    <div class="row"><button class="main" id="folder">フォルダを選ぶ</button><button class="plain" id="files">ファイルを選ぶ</button></div>
+  </div>
+</main>
+
+<div id="reader" hidden>
+  <header>
+    <div class="quiet" id="running"></div>
+    <div class="tools"><button id="back">本棚</button><button data-panel="toc">目次</button><button data-panel="search">検索</button><button data-panel="marks">メモ</button><button id="page" aria-pressed="false">しおり</button><button data-panel="look">表示</button></div>
+  </header>
+  <div id="stage" tabindex="-1"><article id="flow"></article></div>
+  <footer>
+    <div class="quiet" id="folio"></div>
+    <div class="tools"><button class="plain" id="undo" hidden>元の位置へ</button><input type="range" id="seek" min="0" max="1000" step="1" aria-label="本の中の位置"><span id="where"></span></div>
+  </footer>
+</div>
+
+<div id="pick" role="toolbar" aria-label="選んだ文字" hidden><button data-do="mark">マーカー</button><button data-do="memo">メモ</button><button data-do="copy">コピー</button></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="panel" aria-labelledby="ptitle"><div class="bar"><h2 id="ptitle"></h2><button class="plain" data-close>閉じる</button></div><div class="body" id="pbody"></div></dialog>
+<dialog id="card"></dialog>
+<dialog id="view"></dialog>
+<input type="file" id="pickfiles" multiple hidden>
+<input type="file" id="pickfolder" webkitdirectory hidden>
+
+<script id="core">
+// 本文の解析。画面に触れないので test.mjs から単体で検査できる。
+// 位置は {b, c}（b=ブロック番号, c=そのブロックの文字位置）で表す。plain(block) は描画後の textContent と必ず一致させる。
+const Core = (() => {
+  const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+  const HAN = "[\\p{Script=Han}々〆ヶ]";
+  const KANA = "[\\p{Script=Hiragana}\\p{Script=Katakana}ー・ 　]";
+  const ENTITY = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+  const TAGS = { b: "b", strong: "b", i: "i", em: "i", s: "s", del: "s", mark: "mark", u: "u", sup: "sup", sub: "sub" };
+
+  // ---- 行内 ----
+  const span = t => m => ({ t, c: inline(m[1]) });
+  function link(m) {
+    const href = m[2].trim().replace(/^<(.*)>$/, "$1").replace(/\s+["'][^"']*["']$/, "");
+    if (/^(?:https?:|mailto:)/i.test(href)) return { t: "a", href, c: inline(m[1]) };
+    if (href.startsWith("#")) return { t: "ref", book: "", head: decode(href.slice(1)), c: inline(m[1]) };
+    if (/\.md(?:#|$)/i.test(href)) return ref(decode(href).replace(/\.md(?=#|$)/i, ""), inline(m[1]));
+    return m[0]; // OCR本文の「[日本基準](連結)」はリンクではない
+  }
+  function ref(target, c) {
+    const [book, ...head] = target.split("#");
+    return { t: "ref", book: book.split("/").pop().trim(), head: (head.pop() || "").trim(), c };
+  }
+  const RULES = [
+    [/\\([!-/:-@[-`{-~])/y, m => m[1]],
+    [/(`+)([^\n]+?)\1(?!`)/y, m => ({ t: "code", c: [m[2]] })],
+    [/<!--[\s\S]*?-->/y, () => ""],
+    [/!\[\[([^\]|]+?)(?:\\?\|([^\]]*))?\]\]/y, m => IMAGE.test(m[1]) ? { t: "img", src: m[1].trim(), alt: "" } : ref(m[1], [m[2] || m[1]])],
+    [/!\[([^\]]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/y, m => ({ t: "img", src: decode(m[2].trim().replace(/\s+["'][^"']*["']$/, "").replace(/^<(.*)>$/, "$1")), alt: m[1] })],
+    [/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/iy, m => ({ t: "img", src: decode(m[1]), alt: (m[0].match(/\balt=["']([^"']*)/i) || [])[1] || "" })],
+    [/\[\[([^\n]+?)(?:\\?\|([^\n]*?))?\]\](?!\])/y, m => ref(m[1], inline(m[2] || m[1].replace(/^#+/, "")))],
+    [/\[\^([^\]\s]+)\]/y, m => ({ t: "fn", id: m[1] })],
+    [/\[((?:[^[\]\\\n]|\\.|\[[^[\]\n]*\])*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/y, link],
+    [/<((?:https?:\/\/|mailto:)[^>\s]+)>/y, m => ({ t: "a", href: m[1], c: [m[1]] })],
+    [/https?:\/\/[^\s<>"「」『』（）、。，．|]+/y, m => ({ t: "a", href: m[0], c: [m[0]] })],
+    [/<br\s*\/?>\n?/iy, () => "\n"],
+    [/<ruby>([\s\S]*?)<\/ruby>/iy, m => ({
+      t: "ruby", c: [m[1].replace(/<rp>[\s\S]*?<\/rp>|<rt>[\s\S]*?<\/rt>|<[^>]*>/gi, "")],
+      rt: [...m[1].matchAll(/<rt>([\s\S]*?)<\/rt>/gi)].map(x => x[1]).join(""),
+    })],
+    [/<(strong|b|em|i|del|s|mark|u|sup|sub)>([\s\S]*?)<\/\1>/iy, m => ({ t: TAGS[m[1].toLowerCase()], c: inline(m[2]) })],
+    [/<\/?(?:div|span|p|a|center|font|section|small|big|hr)\b[^>]*>/iy, () => ""],
+    [/\*\*\*(?=\S)([^*]+?)(?<=\S)\*\*\*/y, m => ({ t: "b", c: [{ t: "i", c: inline(m[1]) }] })],
+    [/\*\*(?=\S)((?:[^*]|\*(?!\*))+?)(?<=\S)\*\*/y, span("b")],
+    [/(?<![\p{L}\p{N}_])__(?=\S)([^_]+?)(?<=\S)__(?![\p{L}\p{N}_])/uy, span("b")],
+    [/(?<![\w*])\*(?![\s*])([^*\n]+?)(?<!\s)\*(?![\w*])/y, span("i")],
+    [/(?<![\p{L}\p{N}_])_(?![\s_])([^_\n]+?)(?<!\s)_(?![\p{L}\p{N}_])/uy, span("i")],
+    [/~~(?=\S)([^~\n]+?)(?<=\S)~~/y, span("s")],
+    [/==(?=\S)([^=\n]+?)(?<=\S)==/y, span("mark")],
+    [/｜([^｜《》\n]{1,20})《([^《》\n]{1,30})》/y, m => ({ t: "ruby", c: [m[1]], rt: m[2] })],
+    [new RegExp(`(${HAN}+)《(${KANA}+)》`, "uy"), m => ({ t: "ruby", c: [m[1]], rt: m[2] })],
+    [new RegExp(`\\{(${HAN}+)\\|([^{}\\n]+)\\}`, "uy"), m => ({ t: "ruby", c: [m[1]], rt: m[2].replaceAll("|", "") })],
+    [/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/iy, m => {
+      if (m[3]) return ENTITY[m[3].toLowerCase()];
+      const code = m[1] ? +m[1] : parseInt(m[2], 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m[0];
+    }],
+  ];
+  const SPECIAL = new RegExp(`[\\\\\`!\\[<*_~=｜{&]|https?:|${HAN}+《`, "gu");
+
+  function decode(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
+  function inline(src) {
+    const out = [];
+    const push = n => {
+      if (typeof n === "string" && typeof out.at(-1) === "string") out[out.length - 1] += n;
+      else if (n !== "") out.push(n);
+    };
+    let i = 0;
+    while (i < src.length) {
+      SPECIAL.lastIndex = i;
+      const next = SPECIAL.exec(src);
+      if (!next) { push(src.slice(i)); break; }
+      push(src.slice(i, next.index));
+      i = next.index;
+      let hit = null;
+      for (const [re, make] of RULES) {
+        re.lastIndex = i;
+        const m = re.exec(src);
+        if (!m) continue;
+        hit = m[0].length;
+        push(make(m));
+        break;
+      }
+      if (hit === null) { push(src[i]); hit = 1; }
+      i += hit;
+    }
+    return out;
+  }
+
+  // ---- ブロック ----
+  const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+  const HEADING = /^ {0,3}(#{1,6})(?:[ \t　]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+  const RULE = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+  const QUOTE = /^ {0,3}> ?/;
+  const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:([ \t]+)(.*)|[ \t]*)$/;
+  const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
+  const DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+  const blank = l => l === undefined || !l.trim() && !l.includes("　");
+  const width = s => { let n = 0; for (const ch of s) n += ch === "\t" ? 4 - n % 4 : 1; return n; };
+  const indentOf = l => width(l.match(/^[ \t]*/)[0]);
+  const dedent = (l, n) => { let k = 0, i = 0; while (i < l.length && k < n && /[ \t]/.test(l[i])) { k += l[i] === "\t" ? 4 - k % 4 : 1; i++; } return l.slice(i); };
+  const isTable = (lines, i) => lines[i].includes("|") && lines[i + 1] !== undefined && lines[i + 1].includes("|") && DELIMITER.test(lines[i + 1]);
+  const interrupts = (lines, i) => {
+    const l = lines[i], item = l.match(ITEM);
+    return FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || NOTE.test(l) || isTable(lines, i)
+      || !!(item && item[4] && (/^[-*+]$/.test(item[2]) || /^1[.)]$/.test(item[2])));
+  };
+  const cells = line => {
+    const parts = [""];
+    const body = line.trim().replace(/^\|/, "");
+    for (let i = 0, code = false; i < body.length; i++) {
+      if (body[i] === "\\" && body[i + 1] === "|") { parts[parts.length - 1] += "|"; i++; continue; }
+      if (body[i] === "`") code = !code && body.indexOf("`", i + 1) > 0;
+      if (body[i] === "|" && !code) parts.push(""); else parts[parts.length - 1] += body[i];
+    }
+    if (parts.length > 1 && !parts.at(-1).trim()) parts.pop();
+    return parts.map(s => s.trim());
+  };
+
+  function blocksOf(lines, notes) {
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (blank(line)) { i++; continue; }
+      let m;
+      if ((m = line.match(FENCE))) {
+        const close = new RegExp(`^ {0,3}${m[1][0] === "`" ? "`" : "~"}{${m[1].length},}[ \\t]*$`);
+        let j = i + 1;
+        while (j < lines.length && !close.test(lines[j])) j++;
+        out.push({ t: "code", text: lines.slice(i + 1, j).join("\n") });
+        i = j + 1;
+      } else if ((m = line.match(HEADING))) {
+        out.push({ t: "h", l: m[1].length, c: inline((m[2] || "").trim()) });
+        i++;
+      } else if (RULE.test(line)) {
+        out.push({ t: "hr" });
+        i++;
+      } else if (QUOTE.test(line)) {
+        const body = [];
+        while (i < lines.length && QUOTE.test(lines[i])) body.push(lines[i++].replace(QUOTE, ""));
+        const call = body[0].match(/^\[!([^\]\n]+)\][+-]?[ \t]*(.*)$/);
+        if (call) body[0] = "";
+        const c = blocksOf(body, notes);
+        if (call) c.unshift({ t: "p", c: [{ t: "b", c: inline(call[2] || call[1]) }] });
+        out.push({ t: "quote", c });
+      } else if ((m = line.match(NOTE))) {
+        const body = [m[2]];
+        i++;
+        while (i < lines.length && (blank(lines[i]) ? !blank(lines[i + 1]) && indentOf(lines[i + 1]) >= 2 : indentOf(lines[i]) >= 2)) body.push(lines[i++].trim());
+        if (notes.has(m[1])) out.push({ t: "p", c: inline(body.join("\n")) }); // 番号が重なった注は本文に残す
+        else notes.set(m[1], blocksOf(body, notes));
+      } else if (isTable(lines, i)) {
+        const align = cells(lines[i + 1]).map(s => s.endsWith(":") ? s.startsWith(":") ? "center" : "end" : "");
+        const rows = [cells(line)];
+        i += 2;
+        while (i < lines.length && !blank(lines[i]) && lines[i].includes("|") && !QUOTE.test(lines[i])) rows.push(cells(lines[i++]));
+        const n = Math.max(...rows.map(r => r.length));
+        const [head, ...body] = rows.map(r => Array.from({ length: n }, (_, k) => inline(r[k] || "")));
+        out.push({ t: "table", align, head, rows: body });
+      } else if ((m = line.match(ITEM))) {
+        const ordered = /\d/.test(m[2]), items = [], nums = [];
+        const base = width(m[1]);
+        while (i < lines.length) {
+          const it = lines[i].match(ITEM);
+          if (!it || /\d/.test(it[2]) !== ordered || width(it[1]) < base || RULE.test(lines[i])) break;
+          const inner = width(it[1]) + it[2].length + 1;
+          const body = [it[4] || ""];
+          nums.push(parseInt(it[2], 10));
+          i++;
+          while (i < lines.length) {
+            if (blank(lines[i])) {
+              let j = i;
+              while (j < lines.length && blank(lines[j])) j++;
+              if (j >= lines.length || indentOf(lines[j]) < Math.min(inner, base + 2)) break;
+              while (i < j) { body.push(""); i++; }
+            } else if (indentOf(lines[i]) >= Math.min(inner, base + 2)) body.push(dedent(lines[i++], inner));
+            else if (!lines[i].match(ITEM) && !interrupts(lines, i) && !blank(lines[i - 1])) body.push(lines[i++].trim());
+            else break;
+          }
+          items.push(blocksOf(body, notes));
+          let j = i;
+          while (j < lines.length && blank(lines[j])) j++;
+          if (j > i && j < lines.length && ITEM.test(lines[j]) && width(lines[j].match(ITEM)[1]) >= base) i = j;
+        }
+        out.push(ordered ? { t: "ol", nums, items } : { t: "ul", items });
+      } else {
+        const body = [line];
+        i++;
+        let level = 0;
+        while (i < lines.length && !blank(lines[i])) {
+          const under = lines[i].match(/^ {0,3}(=+|-{2,})[ \t]*$/);
+          if (under) { level = under[1][0] === "=" ? 1 : 2; i++; break; }
+          if (interrupts(lines, i)) break;
+          body.push(lines[i++]);
+        }
+        const text = body.map(l => l.replace(/^[ \t]+/, "").replace(/(?:[ \t]+|\\)$/, "")).join("\n");
+        const c = inline(text);
+        if (level) out.push({ t: "h", l: level, c });
+        else if (c.length === 1 && c[0].t === "img") out.push(c[0]);
+        else if (c.length) out.push({ t: "p", c });
+      }
+    }
+    return out;
+  }
+
+  const plainInline = c => c.map(n => typeof n === "string" ? n : n.c ? plainInline(n.c) : "").join("");
+  function plain(b) {
+    switch (b.t) {
+      case "h": case "p": return plainInline(b.c);
+      case "code": return b.text;
+      case "quote": return b.c.map(plain).join("\n");
+      case "ul": case "ol": return b.items.map(it => it.map(plain).join("\n")).join("\n");
+      case "table": return [b.head, ...b.rows].map(r => r.map(plainInline).join("\t")).join("\n");
+      default: return "";
+    }
+  }
+
+  function imagesOf(node, out = new Set()) {
+    if (Array.isArray(node)) node.forEach(n => imagesOf(n, out));
+    else if (node && typeof node === "object") {
+      if (node.t === "img") out.add(node.src);
+      for (const k of ["c", "items", "head", "rows"]) if (node[k]) imagesOf(node[k], out);
+    }
+    return out;
+  }
+
+  // ---- 本 ----
+  function frontmatter(md) {
+    const m = md.match(/^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/);
+    if (!m || !/^[^\s:#-][^:\n]*:/m.test(m[1])) return [{}, md];
+    const data = {};
+    let key = "";
+    for (const l of m[1].split("\n")) {
+      const kv = l.match(/^([^\s:#-][^:]*):[ \t]*(.*)$/), item = l.match(/^[ \t]*-[ \t]+(.+)$/);
+      const clean = s => s.trim().replace(/^(["'])(.*)\1$/, "$2");
+      if (kv) data[key = kv[1].trim().toLowerCase()] = clean(kv[2]).replace(/^\[(.*)\]$/, (_, s) => s.split(",").map(clean).join("、"));
+      else if (item && key) data[key] = [data[key], clean(item[1])].filter(Boolean).join("、");
+    }
+    return [data, md.slice(m[0].length)];
+  }
+
+  function authorIn(texts) {
+    for (const line of texts.join("\n").split("\n")) {
+      const m = line.match(/^著者?[\s:：]+(.+)$/) || line.match(/^(.{1,40}?)[\s　]*著(?:$|[\s（(])/);
+      if (m) return m[1].replace(/[（(][^）)]*[）)]/g, "").trim();
+    }
+    return "";
+  }
+
+  const headKey = s => s.normalize("NFKC").toLowerCase().replace(/[\s#|^:%[\]\\*_`]/g, "");
+  const UNIT = 30000; // 一度に組む文字数の上限。長い章はここで分けて組む
+
+  function parse(name, source) {
+    const [meta, md] = frontmatter(source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"));
+    const notes = new Map();
+    const blocks = blocksOf(md.split("\n"), notes);
+    const texts = blocks.map(plain);
+    const starts = [0];
+    for (const t of texts) starts.push(starts.at(-1) + t.length);
+    const heads = blocks.flatMap((b, i) => b.t === "h" ? [{ b: i, l: b.l, text: texts[i], key: headKey(texts[i]) }] : []);
+    const count = l => heads.filter(h => h.l === l).length;
+    const level = count(1) > 1 ? 1 : count(2) ? 2 : Math.min(6, ...heads.filter(h => h.l > 1).map(h => h.l));
+    const first = heads.find(h => h.l === 1);
+    const title = meta.title || (count(1) === 1 && first.text) || name;
+    const front = heads.find(h => h.l === level && h !== first)?.b ?? 40;
+    const cuts = new Map([[0, title]]);
+    for (const h of heads) if (h.l <= level && !(h === first && h.b === 0)) cuts.set(h.b, h.text);
+    const units = [];
+    let from = 0, chapter = title, chapterFrom = 0;
+    for (let b = 1; b <= blocks.length; b++) {
+      const cut = cuts.has(b);
+      if (b < blocks.length && !cut && starts[b + 1] - starts[from] <= UNIT) continue;
+      units.push({ from, to: b, title: chapter, chapter: chapterFrom });
+      from = b;
+      if (cut) { chapter = cuts.get(b); chapterFrom = b; }
+    }
+    return {
+      title, author: meta.author || meta["著者"] || authorIn(texts.slice(0, Math.min(front, 40))),
+      blocks, texts, starts, total: starts.at(-1), heads, level, units, notes,
+    };
+  }
+
+  // ---- 位置 ----
+  const before = (p, q) => p.b < q.b || p.b === q.b && p.c < q.c;
+  const clamp = (book, p) => {
+    const b = Math.max(0, Math.min(book.blocks.length - 1, p.b | 0));
+    return { b, c: p.b === b ? Math.max(0, Math.min(book.texts[b]?.length ?? 0, p.c | 0)) : 0 };
+  };
+  const unitOf = (book, b) => Math.max(0, book.units.findLastIndex(u => u.from <= b));
+  const ratio = (book, p) => book.total ? (book.starts[p.b] + p.c) / book.total : 0;
+  function at(book, r) {
+    const n = Math.max(0, Math.min(book.total - 1, Math.floor(book.total * r)));
+    const b = Math.max(0, book.starts.findLastIndex((s, i) => s <= n && i < book.blocks.length));
+    return { b, c: n - book.starts[b] };
+  }
+  const slice = (book, s, e) => s.b === e.b ? book.texts[s.b].slice(s.c, e.c)
+    : [book.texts[s.b].slice(s.c), ...book.texts.slice(s.b + 1, e.b), book.texts[e.b].slice(0, e.c)].join("\n");
+  const QUOTE_LEN = 24;
+  const quoteAt = (book, p) => book.texts[p.b]?.slice(p.c, p.c + QUOTE_LEN) ?? "";
+
+  // 本文が直されてブロックがずれても、控えておいた文字列で元の場所を探し直す
+  function reanchor(book, p, quote) {
+    const text = book.texts[p.b];
+    if (text !== undefined && (quote ? text.startsWith(quote, p.c) : p.c <= text.length)) return { b: p.b, c: p.c };
+    if (!quote) return null;
+    for (let d = 0; d < book.texts.length; d++) {
+      for (const b of d ? [p.b - d, p.b + d] : [p.b]) {
+        const t = book.texts[b];
+        if (t === undefined) continue;
+        let best = -1;
+        for (let c = t.indexOf(quote); c >= 0; c = t.indexOf(quote, c + 1)) if (best < 0 || Math.abs(c - p.c) < Math.abs(best - p.c)) best = c;
+        if (best >= 0) return { b, c: best };
+      }
+    }
+    return null;
+  }
+  function reanchorMark(book, m) {
+    const s = reanchor(book, m, m.kind === "page" ? m.text : m.text.split("\n")[0].slice(0, QUOTE_LEN));
+    if (!s) return { ...m, lost: true };
+    if (m.kind === "page") return { ...m, ...s, eb: s.b, ec: s.c, lost: false };
+    const eb = m.eb + s.b - m.b, ec = eb === s.b ? s.c + m.ec - m.c : m.ec;
+    if (!book.texts[eb] || slice(book, s, { b: eb, c: ec }) !== m.text) return { ...m, lost: true };
+    return { ...m, ...s, eb, ec, lost: false };
+  }
+
+  // ---- 検索・書き出し ----
+  function fold(s) {
+    const f = s.replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/　/g, " ").toLowerCase();
+    return f.length === s.length ? f : s;
+  }
+  function search(book, query, limit = 200) {
+    const q = fold(query.trim()), hits = [];
+    let count = 0;
+    if (q) book.texts.forEach((t, b) => {
+      const f = fold(t);
+      for (let c = f.indexOf(q); c >= 0; c = f.indexOf(q, c + q.length)) if (++count <= limit) hits.push({ b, c, n: q.length });
+    });
+    return { hits, count };
+  }
+  function findHead(book, text, near = 0) {
+    const key = headKey(text);
+    const same = book.heads.filter(h => h.key === key);
+    return same.find(h => h.b > near) || same[0] || null;
+  }
+
+  function exportMarks(book, marks, today) {
+    const out = ["---", `created: ${today}`, `last_updated: ${today}`, "type: book", "---", "", `# ${book.title}　読書メモ`, ""];
+    if (book.author) out.push(`著者　${book.author}`, "");
+    let title = null;
+    for (const m of marks) {
+      const unit = book.units[unitOf(book, m.b)];
+      if (unit.title !== title) out.push(`## ${title = unit.title}`, "");
+      const quote = m.text.split("\n").map(l => `> ${l.replaceAll("\t", " / ")}`).join("\n");
+      if (m.kind === "page") out.push(`- しおり（${Math.round(ratio(book, clamp(book, m)) * 100)}%）　${m.text.replace(/\s+/g, " ")}…`, "");
+      else out.push(quote, "");
+      if (m.memo) out.push(m.memo, "");
+    }
+    return out.join("\n").trimEnd() + "\n";
+  }
+
+  return { parse, plain, plainInline, inline, imagesOf, before, clamp, unitOf, ratio, at, slice, quoteAt, reanchor, reanchorMark, search, findHead, exportMarks };
+})();
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in n ? n[k] = v : n.setAttribute(k, v);
+  n.append(...kids.filter(k => k != null && k !== false));
+  return n;
+};
+const root = document.documentElement;
+
+// ---- 保存（IndexedDB）。shelf=背表紙, texts=本文と図, reading=読んだ位置とメモ, kv=設定とフォルダ ----
+const db = new Promise((ok, ng) => {
+  const r = indexedDB.open("yomu", 1);
+  r.onupgradeneeded = () => { for (const s of ["shelf", "texts", "reading"]) r.result.createObjectStore(s, { keyPath: "id" }); r.result.createObjectStore("kv"); };
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => ng(r.error);
+});
+async function tx(stores, mode, work) {
+  const t = (await db).transaction(stores, mode);
+  const out = work(...[stores].flat().map(s => t.objectStore(s)));
+  return new Promise((ok, ng) => { t.oncomplete = () => ok(out?.result); t.onabort = t.onerror = () => ng(t.error); });
+}
+const get = (store, key) => tx(store, "readonly", s => s.get(key));
+const all = store => tx(store, "readonly", s => s.getAll());
+const setKv = (key, value) => tx("kv", "readwrite", s => s.put(value, key));
+// 位置とメモは別々のタブからも書かれるので、読みと書きを1つの取引にまとめる
+const updateReading = (id, change) => tx("reading", "readwrite", s => {
+  const r = s.get(id);
+  r.onsuccess = () => s.put({ id, marks: [], ...r.result, ...change(r.result || { marks: [] }) });
+});
+
+// ---- 設定 ----
+const LOOK = {
+  theme: ["紙の色", { auto: "自動", shiro: "白", kinari: "生成り", kuro: "黒" }],
+  dir: ["組み方", { yoko: "横書き", tate: "縦書き" }],
+  move: ["送り方", { page: "ページ", scroll: "スクロール" }],
+  size: ["文字の大きさ", { 15: "極小", 17: "小", 19: "中", 22: "大", 26: "特大" }],
+  lead: ["行間", { 1.65: "狭い", 1.9: "ふつう", 2.2: "広い" }],
+  face: ["書体", { min: "明朝", go: "ゴシック" }],
+};
+const FACE = { min: '"Hiragino Mincho ProN","Yu Mincho",YuMincho,"Noto Serif JP",serif', go: '"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif' };
+let look = { theme: "auto", dir: "yoko", move: "page", size: "19", lead: "1.9", face: "min" };
+const night = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  root.dataset.theme = look.theme === "auto" ? night.matches ? "kuro" : "shiro" : look.theme;
+  root.style.setProperty("--fs", look.size + "px");
+  root.style.setProperty("--lead", look.lead);
+  root.style.setProperty("--face", FACE[look.face]);
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--bg").trim();
+  $("reader").classList.toggle("tate", look.dir === "tate");
+  $("reader").classList.toggle("scroll", look.move === "scroll");
+}
+night.addEventListener("change", applyLook);
+
+let toastTimer = 0;
+function toast(text, action, run) {
+  clearTimeout(toastTimer);
+  $("toast").replaceChildren(text, action ? el("button", { onclick() { $("toast").hidden = true; run(); } }, action) : "");
+  $("toast").hidden = false;
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, action ? 9000 : 4000);
+}
+const guard = work => async (...a) => { try { return await work(...a); } catch (e) { if (e?.name !== "AbortError") { console.error(e); toast(`うまくいきませんでした（${e?.message || e}）`); } } };
+
+// ---- 本の読み込み ----
+const nfc = s => s.normalize("NFC");
+const META = 1; // shelf に置く項目を変えたら上げる（次の読み直しで全冊を作り直す）
+async function walk(dir, path = "", out = []) {
+  for await (const h of dir.values()) {
+    if (h.name.startsWith(".")) continue;
+    if (h.kind === "directory") await walk(h, path + h.name + "/", out);
+    else out.push({ path: nfc(path + h.name), file: () => h.getFile() });
+  }
+  return out;
+}
+const decodeText = buf => { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("shift_jis").decode(buf); } };
+function resolver(entries) {
+  const byPath = new Map(entries.map(e => [e.path, e])), byName = new Map();
+  for (const e of entries) byName.set(e.path.split("/").pop(), e);
+  return (from, src) => {
+    const parts = from.split("/").slice(0, -1);
+    for (const s of nfc(src).split("/")) if (s === "..") parts.pop(); else if (s && s !== ".") parts.push(s);
+    return byPath.get(parts.join("/")) || byName.get(nfc(src).split("/").pop());
+  };
+}
+const copyImage = async (e, src) => { const f = await e.file(); return { data: await f.arrayBuffer(), type: f.type || (/svg$/i.test(src) ? "image/svg+xml" : "") }; }; // Safari は Blob のまま保存できないことがある
+// iPhoneでは別のフォルダの図を .md と一緒に選べないので、図だけを後から足せるようにする
+async function addImages(entries) {
+  const byName = new Map(entries.map(e => [e.path.split("/").pop(), e]));
+  let count = 0;
+  for (const card of (await all("shelf")).filter(b => b.missing)) {
+    const rec = await get("texts", card.id);
+    for (const src of Core.imagesOf(Core.parse(card.id, rec.text).blocks)) {
+      const hit = !rec.images[src] && byName.get(nfc(src).split("/").pop());
+      if (hit) { rec.images[src] = await copyImage(hit, src); card.missing--; count++; }
+    }
+    await tx(["shelf", "texts"], "readwrite", (s, t) => { s.put(card); t.put(rec); });
+    cache.delete(card.id);
+  }
+  toast(count ? `図を${count}点足しました。` : "マークダウン（.md）も、本棚の本で足りない図も見つかりませんでした。");
+}
+async function importBooks(entries, source, quiet) {
+  const mds = entries.filter(e => /\.(?:md|markdown)$/i.test(e.path) && !e.path.split("/").pop().startsWith("_"));
+  if (!mds.length) return addImages(entries);
+  if (mds.length > 500) return toast(`.md が${mds.length}件ありました。本だけが入ったフォルダを選んでください。`);
+  const find = resolver(entries), shelf = new Map((await all("shelf")).map(b => [b.id, b]));
+  const seen = new Set(), failed = [];
+  let added = 0, changed = 0;
+  for (const e of mds) {
+    const name = e.path.split("/").pop().replace(/\.[^.]+$/, "");
+    const id = seen.has(name) ? e.path : name;
+    seen.add(id);
+    try {
+      const file = await e.file(), old = shelf.get(id);
+      if (old && old.meta === META && old.modified === file.lastModified && old.bytes === file.size && !old.missing && old.source === source) continue;
+      const text = decodeText(await file.arrayBuffer()), book = Core.parse(name, text);
+      if (!book.blocks.length) { failed.push(name); continue; }
+      const images = {}, kept = old ? (await get("texts", id))?.images || {} : {};
+      let missing = 0;
+      for (const src of Core.imagesOf(book.blocks)) {
+        const hit = find(e.path, src);
+        try { images[src] = hit ? await copyImage(hit, src) : kept[src]; } catch { images[src] = kept[src]; }
+        if (!images[src]) { delete images[src]; missing++; }
+      }
+      const card = { id, title: book.title, author: book.author, chars: book.total, modified: file.lastModified, bytes: file.size, source, missing, meta: META };
+      await tx(["shelf", "texts"], "readwrite", (s, t) => { s.put(card); t.put({ id, text, images }); });
+      cache.delete(id);
+      old ? changed++ : added++;
+    } catch (err) { console.error(err); failed.push(name); }
+  }
+  // フォルダから消えた本は棚からも外す（読んだ位置とメモは残す）
+  const gone = source === "folder" ? [...shelf.values()].filter(b => b.source === "folder" && !seen.has(b.id)) : [];
+  if (gone.length) await tx(["shelf", "texts"], "readwrite", (s, t) => { for (const b of gone) { s.delete(b.id); t.delete(b.id); } });
+  navigator.storage?.persist?.();
+  await drawShelf();
+  const news = [added && `${added}冊を追加`, changed && `${changed}冊を更新`, gone.length && `${gone.length}冊を棚から外しました`].filter(Boolean).join("、");
+  if (failed.length) toast(`${news ? news + "。" : ""}読めなかった本：${failed.join("、")}`);
+  else if (news || !quiet) toast(news || "新しい本や変更はありませんでした。");
+}
+async function readFolder(handle, ask) {
+  const opts = { mode: "read" };
+  if (await handle.queryPermission?.(opts) !== "granted" && (!ask || await handle.requestPermission?.(opts) !== "granted")) return ask && toast("フォルダの読み取りが許可されませんでした。");
+  await importBooks(await walk(handle), "folder", !ask);
+}
+const chooseFolder = guard(async () => {
+  if (!window.showDirectoryPicker) return $("pickfolder").click();
+  const handle = await showDirectoryPicker({ id: "yomu" });
+  await setKv("folder", handle);
+  await readFolder(handle, true);
+});
+const reload = guard(async () => {
+  if (!window.showDirectoryPicker) return $("pickfolder").click();
+  const handle = await get("kv", "folder");
+  if (!handle) return chooseFolder();
+  try { await readFolder(handle, true); }
+  catch (e) { if (e.name !== "NotFoundError") throw e; toast("前に選んだフォルダが見つかりません。", "選び直す", chooseFolder); }
+});
+$("pickfiles").onchange = guard(async e => { const files = [...e.target.files]; e.target.value = ""; await importBooks(files.map(f => ({ path: nfc(f.name), file: async () => f })), "file"); });
+$("pickfolder").onchange = guard(async e => { const files = [...e.target.files]; e.target.value = ""; await importBooks(files.map(f => ({ path: nfc(f.webkitRelativePath.split("/").slice(1).join("/")), file: async () => f })).filter(f => !/(?:^|\/)\./.test(f.path)), "folder"); });
+$("folder").onclick = chooseFolder;
+$("reload").onclick = reload;
+$("files").onclick = () => $("pickfiles").click();
+$("add").onclick = () => {
+  const close = run => () => { $("card").close(); run(); };
+  showCard(el("h2", {}, "本を追加"), el("p", { className: "dim" }, "図は .md と一緒に選ぶか、後から図だけを選んで足せます。別のフォルダを選ぶと、今のフォルダの本と入れ替わります。"),
+    el("div", { className: "row" }, el("button", { className: "main", onclick: close(() => $("pickfiles").click()) }, "ファイルを選ぶ"), el("button", { className: "plain", onclick: close(chooseFolder) }, "フォルダを選ぶ")));
+};
+addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); document.body.classList.add("drag"); } });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drag"); });
+addEventListener("drop", guard(async e => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  document.body.classList.remove("drag");
+  const files = [...e.dataTransfer.files];
+  const handles = await Promise.all([...e.dataTransfer.items].filter(i => i.kind === "file").map(i => i.getAsFileSystemHandle?.()));
+  const dir = handles.find(h => h?.kind === "directory");
+  if (dir) { await setKv("folder", dir); return readFolder(dir, true); }
+  await importBooks(files.map(f => ({ path: nfc(f.name), file: async () => f })), "file");
+}));
+
+// ---- 本を開く（解析した結果は使い回す） ----
+const cache = new Map();
+async function load(id) {
+  if (!cache.has(id)) {
+    const rec = await get("texts", id);
+    if (!rec) return null;
+    const card = await get("shelf", id);
+    cache.set(id, { id, ...Core.parse(id.split("/").pop().replace(/\.(?:md|markdown)$/i, ""), rec.text), title: card.title, images: rec.images, urls: new Map() });
+  }
+  return cache.get(id);
+}
+
+// ---- 本棚 ----
+const CLOTH = [["#0d5c46", "#fff"], ["#23395d", "#fff"], ["#9c2f2f", "#fff"], ["#e0a526", "#201a08"], ["#4d5b63", "#fff"], ["#653a5b", "#fff"], ["#e3e0d6", "#26251f"], ["#2b6c8c", "#fff"]];
+const H = () => matchMedia("(max-width:640px)").matches ? 280 : 320;
+const hash = s => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.codePointAt(0) | 0; return h >>> 0; };
+const percent = r => r.done ? "読了" : r.at ? `${Math.floor(r.ratio * 100)}%` : "未読";
+async function drawShelf() {
+  const [cards, reading] = await Promise.all([all("shelf"), all("reading")]);
+  const state = new Map(reading.map(r => [r.id, r]));
+  const books = cards.map(b => ({ ...b, ...{ ratio: 0, at: 0, done: false }, ...pickState(state.get(b.id)) }))
+    .sort((a, b) => b.at - a.at || a.title.localeCompare(b.title, "ja"));
+  $("empty").hidden = books.length > 0;
+  for (const id of ["find", "reload", "add"]) $(id).hidden = !books.length;
+  // 色は本ごとに決め、かぶったら空いている色へずらす
+  const cloth = new Map(), free = new Set();
+  for (const { id } of [...books].sort((a, b) => a.id < b.id ? -1 : 1)) {
+    if (!free.size) CLOTH.forEach((_, k) => free.add(k));
+    let k = hash(id) % CLOTH.length;
+    while (!free.has(k)) k = (k + 1) % CLOTH.length;
+    free.delete(k);
+    cloth.set(id, CLOTH[k]);
+  }
+  $("books").replaceChildren(...books.map(b => {
+    const h = hash(b.id), [c, i] = cloth.get(b.id), w = Math.round(Math.min(104, 50 + b.chars / 6000)), n = [...b.title].length;
+    const room = H() - 62 - Math.min(125, [...b.author].length * 11), one = Math.floor(room / n);
+    const f = Math.min(19, one >= 13 ? one : Math.max(12, Math.floor(room * 2 / (n + 2))));
+    const spine = el("button", { className: "spine", title: b.title, ariaLabel: `${b.title}　${b.author}　${percent(b)}`, onclick: () => openBook(b.id) }, el("span", { className: "t" }, ...digits(b.title)), el("span", { className: "a" }, b.author));
+    const li = el("li", { className: "book" }, el("div", { className: "stand" }, spine), el("div", { className: "state" }, percent(b)),
+      b.source === "file" && el("button", { className: "drop", hidden: true, onclick: guard(() => removeBook(b)) }, "外す"));
+    for (const [k, v] of Object.entries({ "--w": w + "px", "--c": c, "--i": i, "--f": f + "px", "--short": h % 4 * 6 + "px", "--p": b.at ? `${8 + (b.done ? 1 : b.ratio) * 88}%` : "0" })) li.style.setProperty(k, v);
+    return li;
+  }), ...(books.some(b => b.source === "file") ? [el("li", { className: "tidy" }, el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"))] : []));
+  const last = books[0]?.at && !books[0].done ? books[0] : null;
+  $("resume").replaceChildren(...(last ? [el("section", { className: "resume" }, el("p", {}, "つづきから"), el("h2", {}, last.title), el("p", {}, `${last.chapter ? last.chapter + "　" : ""}${percent(last)}`), el("button", { className: "main", onclick: () => openBook(last.id) }, "読む"))] : []));
+  await drawFound();
+}
+const pickState = r => r?.at ? { ratio: r.ratio, at: r.at, done: r.done, chapter: r.chapter } : {};
+async function removeBook(b) {
+  const text = await get("texts", b.id), card = await get("shelf", b.id);
+  await tx(["shelf", "texts"], "readwrite", (s, t) => { s.delete(b.id); t.delete(b.id); });
+  cache.delete(b.id);
+  await drawShelf();
+  toast("棚から外しました。元のファイルとメモは残っています。", "元に戻す", guard(async () => { await tx(["shelf", "texts"], "readwrite", (s, t) => { s.put(card); t.put(text); }); await drawShelf(); }));
+}
+let findRun = 0;
+async function drawFound() {
+  const run = ++findRun, q = $("find").value.trim();
+  $("books").hidden = $("resume").hidden = !!q;
+  if (!q) return $("found").replaceChildren();
+  const out = [];
+  for (const b of await all("shelf")) {
+    const book = await load(b.id);
+    if (run !== findRun) return;
+    if (!book) continue;
+    const { hits, count } = Core.search(book, q, 3), named = Core.search({ texts: [b.title, b.author] }, q).count;
+    if (!count && !named) continue;
+    out.push(el("li", {}, el("button", { className: "lv1", onclick: () => openBook(b.id) }, b.title, el("small", {}, [b.author, count ? `本文に${count}件` : ""].filter(Boolean).join("　")))),
+      ...hits.map(h => hitRow(book, h, () => openBook(b.id, h))),
+      count > hits.length && el("li", {}, el("button", { className: "lv2", onclick: () => openBook(b.id, hits[0], q) }, `残り${count - hits.length}件をこの本の中で見る`)));
+  }
+  $("found").replaceChildren(...(out.length ? out.filter(Boolean) : [el("li", { className: "dim" }, `「${q}」は見つかりませんでした。`)]));
+}
+function hitRow(book, h, run) {
+  const t = book.texts[h.b], a = Math.max(0, h.c - 22), z = h.c + h.n;
+  const tidy = s => s.replace(/\s+/g, " ");
+  return el("li", {}, el("button", { className: "lv2", onclick: run }, el("small", {}, book.units[Core.unitOf(book, h.b)].title), (a ? "…" : "") + tidy(t.slice(a, h.c)), el("b", {}, t.slice(h.c, z)), tidy(t.slice(z, z + 40)) + (z + 40 < t.length ? "…" : "")));
+}
+let findTimer = 0;
+$("find").oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(guard(drawFound), 200); };
+
+// ---- 描画 ----
+// 縦書きでは1〜2桁の数字と「!?」を横に並べる。文字数は変えない
+const digits = s => { const out = []; let i = 0; for (const m of s.matchAll(/(?<![\w.,%$+\-−])(?:\d{1,2}|[!?]{2})(?![\w.,%!?])/g)) { out.push(s.slice(i, m.index), el("span", { className: "tcy" }, m[0])); i = m.index + m[0].length; } out.push(s.slice(i)); return out.filter(Boolean); };
+function renderer(book, tate) {
+  const text = s => tate ? digits(s) : [s];
+  const picture = n => {
+    const img = book.images[n.src];
+    if (!img) return el("span", { className: "noimg", "data-label": `図が見つかりません：${n.alt || n.src}` });
+    if (!book.urls.has(n.src)) book.urls.set(n.src, URL.createObjectURL(new Blob([img.data ?? img], { type: img.type })));
+    return el("img", { src: book.urls.get(n.src), alt: n.alt });
+  };
+  const inline = c => c.flatMap(n => {
+    if (typeof n === "string") return text(n);
+    switch (n.t) {
+      case "a": return el("a", { href: n.href, target: "_blank", rel: "noopener noreferrer" }, ...inline(n.c));
+      case "ref": { const a = el("a", { className: "ref", href: "#" }, ...inline(n.c)); a.dataset.book = n.book; a.dataset.head = n.head; return a; }
+      case "fn": return book.notes.has(n.id) ? el("button", { className: "fn", "data-n": n.id, ariaLabel: `注${n.id}` }) : [];
+      case "ruby": return el("ruby", {}, ...n.c, el("rt", { "data-rt": n.rt }));
+      case "img": return picture(n);
+      default: return el(n.t, {}, ...inline(n.c));
+    }
+  });
+  const join = (nodes, sep) => nodes.flatMap((n, i) => i ? [sep, n] : [n]);
+  const block = b => {
+    switch (b.t) {
+      case "h": return el("h" + b.l, {}, ...inline(b.c));
+      case "p": { const s = Core.plain(b); return el("p", { className: /^[「『（(〈《【〔“]/.test(s) ? "open" : /^[\s　・●○■□◆◇▼▲※①-⑳\d]/.test(s) ? "flat" : "" }, ...inline(b.c)); }
+      case "quote": return el("blockquote", {}, ...join(b.c.map(block), "\n"));
+      case "ul": case "ol": return el(b.t, {}, ...join(b.items.map((it, i) => el("li", b.nums ? { value: b.nums[i] } : {}, ...join(it.map(block), "\n"))), "\n"));
+      case "code": return el("pre", {}, b.text);
+      case "img": return el("figure", {}, picture(b));
+      case "hr": return el("hr");
+      case "table": {
+        const row = (tag, r) => el("tr", {}, ...join(r.map((c, i) => { const d = el(tag, {}, ...renderer(book, false).inline(c)); d.style.textAlign = b.align[i] || "start"; return d; }), "\t"));
+        return el("div", { className: "tbl" }, el("table", {}, ...join([row("th", b.head), ...b.rows.map(r => row("td", r))], "\n")));
+      }
+    }
+  };
+  return { inline, block };
+}
+
+// ---- 組版。4通りの送り方を「流れの先頭からの距離」1つに揃える ----
+const AXES = {
+  "yoko-page": { paged: true, start: (r, f) => r.left - f.left, shift: d => `translateX(${-d}px)` },
+  "tate-page": { paged: true, start: (r, f) => r.top - f.top, shift: d => `translateY(${-d}px)` },
+  "yoko-scroll": { start: (r, f) => r.top - f.top, get: s => s.scrollTop, set: (s, d) => { s.scrollTop = d; }, span: s => s.clientHeight, size: s => s.scrollHeight },
+  "tate-scroll": { start: (r, f) => f.right - r.right, get: s => -s.scrollLeft, set: (s, d) => { s.scrollLeft = -d; }, span: s => s.clientWidth, size: s => s.scrollWidth },
+};
+const stage = $("stage"), flow = $("flow");
+let book = null, marks = [], unit = -1, page = 0, pages = 1, stride = 1, axis = AXES["yoko-page"];
+let pos = { b: 0, c: 0 }, trail = null, hits = [], leaves = new Map();
+
+function draw(u) {
+  unit = u;
+  const { from, to } = book.units[u], r = renderer(book, look.dir === "tate");
+  leaves = new Map();
+  const nodes = [];
+  for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; leaves.set(b, { el: n }); nodes.push(n); }
+  flow.replaceChildren(...nodes);
+  flow.classList.toggle("front", u === 0 && book.units.length > 1);
+  // 図の寸法が決まってから割り付け直す
+  const pics = [...flow.querySelectorAll("img")].filter(i => !i.complete);
+  if (pics.length) Promise.allSettled(pics.map(i => i.decode())).then(() => { if (unit === u && leaves.get(from)?.el === nodes[0]) layout(); });
+}
+function layout() {
+  const tate = look.dir === "tate", fs = +look.size;
+  axis = AXES[`${look.dir}-${look.move}`];
+  const side = innerWidth < 640 ? 22 : 48;
+  const pad = getComputedStyle($("reader")), notch = (...k) => k.reduce((n, x) => n + parseFloat(pad[x]), 0);
+  const W0 = innerWidth - side * 2 - notch("paddingLeft", "paddingRight"), H0 = $("reader").clientHeight - notch("paddingTop", "paddingBottom") - $("running").parentElement.offsetHeight - $("folio").parentElement.offsetHeight - 16;
+  const gap = fs * 3, s = stage.style, f = flow.style;
+  let W, H, col;
+  if (tate) { W = Math.min(W0, fs * 62); H = Math.min(H0, fs * 44); col = H; }
+  else if (axis.paged && W0 >= fs * 58) { W = Math.min(W0, fs * 76 + gap); H = Math.min(H0, fs * 46); col = (W - gap) / 2; }
+  else { W = Math.min(W0, fs * 38); H = axis.paged ? Math.min(H0, fs * 52) : H0; col = W; }
+  W = Math.floor(W); H = Math.floor(H); col = Math.floor(col);
+  s.width = W + "px"; s.height = H + "px"; s.alignSelf = "center";
+  root.style.setProperty("--pw", (tate ? W : col) + "px");
+  root.style.setProperty("--ph", H + "px");
+  f.transform = "";
+  if (axis.paged) Object.assign(f, { width: W + "px", height: H + "px", columnWidth: col + "px", columnGap: gap + "px", columnFill: "auto" });
+  else Object.assign(f, tate ? { width: "", height: H + "px", columnWidth: "", columnGap: "" } : { width: "", height: "", columnWidth: "", columnGap: "" });
+  stride = (tate ? H : W) + gap;
+  fitTables(tate ? W : col, H, tate);
+  if (axis.paged) {
+    const end = el("span"); // 終わりの位置を測る目印
+    flow.append(end);
+    pages = Math.max(1, Math.floor((axis.start(end.getBoundingClientRect(), flow.getBoundingClientRect()) + 1) / stride) + 1);
+    end.remove();
+  }
+  place(pos);
+  paint();
+}
+function fitTables(w, h, tate) {
+  for (const box of flow.querySelectorAll(".tbl")) {
+    const t = box.firstElementChild;
+    const size = k => Math.max(0, ...[...t.getClientRects()].map(q => q[k])); // 段をまたぐ表は、断片ごとに測る
+    box.classList.remove("wide", "cut");
+    for (const k of ["", ".72em", ".64em"]) { t.style.fontSize = k; if (size("width") <= w + 1) break; }
+    const wide = size("width") > w + 1, tall = tate && size("height") > h + 1;
+    box.classList.toggle("wide", wide);
+    box.classList.toggle("cut", (wide || tall) && (axis.paged || tate));
+  }
+}
+// 文字位置 → 画面上の場所
+function textsIn(b) {
+  const leaf = leaves.get(b);
+  if (!leaf) return [];
+  if (!leaf.nodes) {
+    leaf.nodes = [];
+    const w = document.createTreeWalker(leaf.el, NodeFilter.SHOW_TEXT);
+    for (let n, at = 0; (n = w.nextNode()); at += n.length) leaf.nodes.push({ n, at });
+  }
+  return leaf.nodes;
+}
+function locate(b, c) {
+  const list = textsIn(b), i = list.findLastIndex(x => x.at <= c);
+  return i < 0 ? { node: leaves.get(b).el, off: 0 } : { node: list[i].n, off: Math.min(c - list[i].at, list[i].n.length) };
+}
+function rangeOf(s, e) {
+  const r = document.createRange(), a = locate(s.b, s.c), z = locate(e.b, e.c);
+  r.setStart(a.node, a.off);
+  r.setEnd(z.node, z.off);
+  return r;
+}
+function startOf(b, c, base) {
+  const len = book.texts[b].length;
+  for (let k = c; k < Math.min(len, c + 4); k++) { const q = rangeOf({ b, c: k }, { b, c: k + 1 }).getClientRects()[0]; if (q) return axis.start(q, base); }
+  return axis.start(leaves.get(b).el.getClientRects()[0] || base, base);
+}
+// いま見えている先頭の文字。二分探索で探す
+function firstFrom(edge) {
+  const base = flow.getBoundingClientRect(), { from, to } = book.units[unit];
+  let lo = from, hi = to - 1;
+  while (lo < hi) { const mid = lo + hi + 1 >> 1; startOf(mid, 0, base) < edge - 1 ? lo = mid : hi = mid - 1; }
+  if (startOf(lo, 0, base) >= edge - 1) return { b: lo, c: 0 };
+  let a = 0, z = book.texts[lo].length;
+  while (a < z) { const mid = a + z >> 1; startOf(lo, mid, base) < edge - 1 ? a = mid + 1 : z = mid; }
+  return a < book.texts[lo].length || lo + 1 >= to ? { b: lo, c: Math.min(a, Math.max(0, book.texts[lo].length - 1)) } : { b: lo + 1, c: 0 };
+}
+function place(p) {
+  const d = startOf(p.b, p.c, flow.getBoundingClientRect());
+  if (axis.paged) setPage(Math.floor((d + 1) / stride), false, p);
+  else { axis.set(stage, Math.max(0, d)); moved(p); }
+}
+function setPage(n, animate, p) {
+  page = Math.max(0, Math.min(pages - 1, n));
+  flow.classList.toggle("turning", !!animate);
+  flow.style.transform = page ? axis.shift(page * stride) : "";
+  if (animate && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+    clearTimeout(setPage.timer);
+    setPage.timer = setTimeout(() => flow.classList.remove("turning"), 240);
+  } else flow.classList.remove("turning");
+  // 動いている途中でも、流れの中での位置関係は変わらない
+  moved(p || firstFrom(page * stride));
+}
+const atEnd = () => unit === book.units.length - 1 && (axis.paged ? page >= pages - 1 : axis.get(stage) + axis.span(stage) >= axis.size(stage) - 4);
+let saveTimer = 0;
+function moved(p) {
+  pos = p;
+  const u = book.units[unit], end = atEnd(), r = end ? 1 : Core.ratio(book, p);
+  $("running").textContent = u.title;
+  const rest = book.units.reduce((n, x) => x.chapter === u.chapter ? Math.max(n, book.starts[x.to]) : n, 0) - book.starts[p.b] - p.c;
+  $("folio").textContent = [axis.paged ? `${page + 1} / ${pages}` : "", `${Math.floor(r * 100)}%`, end ? "おわり" : `章の残り 約${Math.max(1, Math.round(rest / 500))}分`].filter(Boolean).join("　");
+  $("seek").value = Math.round(r * 1000);
+  $("where").textContent = `${Math.floor(r * 100)}%`;
+  $("page").setAttribute("aria-pressed", String(!!markHere()));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(savePos, 300);
+}
+function savePos() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!book) return;
+  const end = atEnd(), rec = { pos, quote: Core.quoteAt(book, pos), ratio: end ? 1 : Core.ratio(book, pos), chapter: book.units[unit].title, at: Date.now() };
+  return updateReading(book.id, old => ({ ...rec, done: end || !!old.done && rec.ratio > .9 })).catch(console.error);
+}
+const flush = () => { if (saveTimer) savePos(); };
+addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+
+function go(p, jump) {
+  p = Core.clamp(book, p);
+  if (jump) { trail = pos; $("undo").hidden = false; $("reader").classList.add("bars"); }
+  const u = Core.unitOf(book, p.b);
+  pos = p;
+  if (u !== unit) { draw(u); layout(); } else { place(p); paint(); }
+}
+const endTrail = () => { trail = null; $("undo").hidden = true; };
+function turn(d) {
+  hidePick();
+  endTrail();
+  $("reader").classList.remove("bars");
+  if (axis.paged ? page + d >= 0 && page + d < pages : d > 0 ? axis.get(stage) + axis.span(stage) < axis.size(stage) - 4 : axis.get(stage) > 4) {
+    if (axis.paged) return setPage(page + d, true);
+    const step = axis.span(stage) * .88 * d;
+    return stage.scrollBy({ [look.dir === "tate" ? "left" : "top"]: look.dir === "tate" ? -step : step, behavior: "smooth" });
+  }
+  const u = unit + d;
+  if (u < 0) return toast("ここが最初です。");
+  if (u >= book.units.length) return toast("この本はここで終わりです。");
+  draw(u);
+  if (d > 0) pos = { b: book.units[u].from, c: 0 };
+  else { const b = book.units[u].to - 1; pos = { b, c: Math.max(0, book.texts[b].length - 1) }; }
+  layout();
+  if (d < 0) axis.paged ? setPage(pages - 1) : axis.set(stage, axis.size(stage));
+}
+let scrollTick = 0;
+stage.addEventListener("scroll", () => {
+  if (axis.paged || !book || scrollTick) return;
+  scrollTick = requestAnimationFrame(() => { scrollTick = 0; if (book && !axis.paged) moved(firstFrom(axis.get(stage))); });
+});
+// 送る量の大きいホイールでも、1回の操作で1ページだけ送る
+let wheelAt = 0;
+stage.addEventListener("wheel", e => {
+  if (e.ctrlKey) return;
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX * (look.dir === "tate" ? -1 : 1) : e.deltaY;
+  if (axis === AXES["tate-scroll"]) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft -= e.deltaY; }
+    return;
+  }
+  if (!axis.paged) return;
+  e.preventDefault();
+  const now = e.timeStamp, quiet = now - wheelAt > 180;
+  if (Math.abs(d) < 4) return;
+  wheelAt = now;
+  if (quiet) turn(Math.sign(d));
+}, { passive: false });
+
+// ---- マーカー・メモ・しおり ----
+function paint() {
+  if (!CSS.highlights) return;
+  const { from, to } = book.units[unit];
+  const inUnit = m => m.b < to && (m.eb ?? m.b) >= from;
+  const span = m => rangeOf(m.b < from ? { b: from, c: 0 } : m, m.eb >= to ? { b: to - 1, c: book.texts[to - 1].length } : { b: m.eb, c: m.ec });
+  const live = marks.filter(m => m.kind === "text" && !m.lost && inUnit(m));
+  CSS.highlights.set("marks", new Highlight(...live.filter(m => !m.memo).map(span)));
+  CSS.highlights.set("memos", new Highlight(...live.filter(m => m.memo).map(span)));
+  CSS.highlights.set("hits", new Highlight(...hits.filter(inUnit).map(h => rangeOf(h, { b: h.b, c: h.c + h.n }))));
+}
+const order = (a, b) => a.b - b.b || a.c - b.c;
+async function changeMarks(change) {
+  const id = book.id;
+  await updateReading(id, old => ({ marks: change(old.marks) }));
+  const rec = await get("reading", id);
+  if (book?.id !== id) return;
+  marks = rec.marks.map(m => Core.reanchorMark(book, m)).sort(order);
+  paint();
+  $("page").setAttribute("aria-pressed", String(!!markHere()));
+}
+const putMark = m => changeMarks(list => [...list.filter(x => x.id !== m.id), m]);
+const dropMark = async m => { await changeMarks(list => list.filter(x => x.id !== m.id)); toast("消しました。", "元に戻す", guard(() => book && putMark(m))); };
+function markHere() {
+  const { from, to } = book.units[unit], here = marks.filter(m => m.kind === "page" && !m.lost && m.b >= from && m.b < to);
+  if (!here.length) return null;
+  const base = flow.getBoundingClientRect(), a = axis.paged ? page * stride : axis.get(stage), z = a + (axis.paged ? stride : axis.span(stage));
+  return here.find(m => { const d = startOf(m.b, m.c, base) + 1; return d >= a && d < z; });
+}
+$("page").onclick = guard(async () => {
+  const m = markHere();
+  if (m) return dropMark(m);
+  await putMark({ id: crypto.randomUUID?.() || String(Math.random()), kind: "page", b: pos.b, c: pos.c, eb: pos.b, ec: pos.c, text: Core.quoteAt(book, pos), memo: "", at: Date.now() });
+});
+
+function posOf(node, off) {
+  const box = (node.nodeType === 1 ? node : node.parentElement)?.closest("[data-b]");
+  if (!box || !flow.contains(box)) return null;
+  const r = document.createRange();
+  r.setStart(box, 0);
+  r.setEnd(node, off);
+  return { b: +box.dataset.b, c: r.toString().length };
+}
+let picked = null;
+function hidePick() { $("pick").hidden = true; picked = null; }
+function showPick() {
+  const sel = getSelection();
+  if (!book || !sel.rangeCount || sel.isCollapsed || document.querySelector("dialog[open]")) return hidePick();
+  const r = sel.getRangeAt(0), s = posOf(r.startContainer, r.startOffset);
+  let e = posOf(r.endContainer, r.endOffset);
+  if (s && e && e.b > s.b && e.c === 0) e = { b: e.b - 1, c: book.texts[e.b - 1].length };
+  if (!s || !e || !Core.before(s, e) || !Core.slice(book, s, e).trim()) return hidePick();
+  picked = { s, e };
+  const bar = $("pick");
+  bar.hidden = false;
+  const q = r.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight, touch = matchMedia("(pointer:coarse)").matches;
+  const y = touch ? innerHeight - h - 70 : q.top - h - 10 > 8 ? q.top - h - 10 : Math.min(innerHeight - h - 8, q.bottom + 10);
+  bar.style.left = Math.max(8, Math.min(innerWidth - w - 8, touch ? (innerWidth - w) / 2 : q.left + q.width / 2 - w / 2)) + "px";
+  bar.style.top = y + "px";
+}
+let pickTimer = 0;
+document.addEventListener("selectionchange", () => { clearTimeout(pickTimer); pickTimer = setTimeout(showPick, 200); });
+$("pick").onpointerdown = e => e.preventDefault();
+$("pick").onmousedown = e => e.preventDefault();
+$("pick").onclick = guard(async e => {
+  const act = e.target.closest("button")?.dataset.do;
+  if (!act || !picked) return;
+  const { s, e: z } = picked, text = Core.slice(book, s, z);
+  getSelection().removeAllRanges();
+  hidePick();
+  if (act === "copy") { await navigator.clipboard.writeText(text); return toast("コピーしました。"); }
+  const m = { id: crypto.randomUUID?.() || String(Math.random()), kind: "text", ...s, eb: z.b, ec: z.c, text, memo: "", at: Date.now() };
+  if (act === "memo") return editMark(m, true);
+  await putMark(m);
+});
+function showCard(...kids) {
+  $("card").replaceChildren(...kids);
+  if (!$("card").open) $("card").showModal();
+}
+function editMark(m, fresh) {
+  const box = el("textarea", { value: m.memo, placeholder: "メモ", ariaLabel: "メモ" });
+  const save = guard(async () => { $("card").close(); await putMark({ ...m, memo: box.value.trim() }); if ($("panel").open) openPanel("marks"); });
+  box.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); };
+  showCard(el("blockquote", {}, m.text), box, el("div", { className: "row" }, el("button", { className: "main", onclick: save }, "保存"), el("button", { className: "plain", onclick: () => $("card").close() }, "閉じる"),
+    !fresh && el("button", { className: "last", onclick: guard(async () => { $("card").close(); await dropMark(m); if ($("panel").open) openPanel("marks"); }) }, "消す")));
+}
+function markAtPoint(x, y) {
+  const c = document.caretPositionFromPoint?.(x, y), r = c ? null : document.caretRangeFromPoint?.(x, y);
+  const p = c ? posOf(c.offsetNode, c.offset) : r && posOf(r.startContainer, r.startOffset);
+  if (!p) return null;
+  const m = marks.findLast(m => m.kind === "text" && !m.lost && !Core.before(p, m) && !Core.before({ b: m.eb, c: m.ec }, p));
+  const near = m && [...rangeOf(p, { b: p.b, c: Math.min(p.c + 1, book.texts[p.b].length) }).getClientRects(), ...rangeOf({ b: p.b, c: Math.max(0, p.c - 1) }, p).getClientRects()].some(q => x >= q.left - 6 && x <= q.right + 6 && y >= q.top - 6 && y <= q.bottom + 6);
+  return near ? m : null;
+}
+
+// ---- 触る操作 ----
+let down = null, swiped = false, unpicking = false;
+stage.addEventListener("pointerdown", e => { swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+stage.addEventListener("pointercancel", () => { down = null; });
+stage.addEventListener("pointerup", e => {
+  if (!down || !axis.paged) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t;
+  down = null;
+  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 700 || !getSelection().isCollapsed) return;
+  swiped = true;
+  turn((dx < 0 ? 1 : -1) * (look.dir === "tate" ? -1 : 1));
+});
+$("reader").addEventListener("click", guard(async e => {
+  if (swiped || unpicking) { swiped = unpicking = false; return; } // 選択を外すための1回ではめくらない
+  if (e.target.closest(".tools")) return;
+  const t = e.target, ref = t.closest(".ref"), note = t.closest(".fn"), table = t.closest(".tbl");
+  if (ref) { e.preventDefault(); return follow(ref.dataset); }
+  if (note) { const r = renderer(book, false); return showCard(el("div", { className: "note" }, ...book.notes.get(note.dataset.n ?? note.getAttribute("data-n")).map(r.block)), el("div", { className: "row" }, el("button", { className: "plain", onclick: () => $("card").close() }, "閉じる"))); }
+  if (t.closest("a")) return;
+  if (!getSelection().isCollapsed) return;
+  const m = stage.contains(t) && markAtPoint(e.clientX, e.clientY);
+  if (m) return editMark(m);
+  if (t.tagName === "IMG" || table) return zoom(t.tagName === "IMG" ? t : table.firstElementChild);
+  const x = e.clientX / innerWidth, edge = x < .3 ? -1 : x > .7 ? 1 : 0;
+  if (axis.paged && edge && !t.closest("header,footer")) return turn(look.dir === "tate" ? -edge : edge);
+  $("reader").classList.toggle("bars");
+}));
+function zoom(node) {
+  const copy = node.cloneNode(true);
+  copy.removeAttribute("style");
+  $("view").replaceChildren(el("button", { className: "main close", onclick: () => $("view").close() }, "閉じる"), el("div", { className: "in" }, copy));
+  $("view").showModal();
+  $("view").scrollTo(0, 0);
+}
+async function follow({ book: name, head }) {
+  let id = book.id;
+  if (name && nfc(name) !== id) {
+    id = (await all("shelf")).find(b => b.id === nfc(name) || b.id.endsWith(`/${nfc(name)}.md`))?.id;
+    if (!id) return toast(`「${name}」は本棚にありません。`);
+  }
+  const target = await load(id), h = head && Core.findHead(target, head, id === book.id ? pos.b : -1);
+  if (id !== book.id) return openBook(id, h ? { b: h.b, c: 0 } : null);
+  if (!h) return toast("リンク先の見出しが見つかりません。");
+  go({ b: h.b, c: 0 }, true);
+}
+document.addEventListener("keydown", e => {
+  if (!book || document.querySelector("dialog[open]") || e.target.matches("input,textarea") && e.key !== "Escape") return;
+  if ((e.metaKey || e.ctrlKey) && e.key === "f") { e.preventDefault(); return openPanel("search"); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const onButton = e.target.closest?.("button,a"), tate = look.dir === "tate";
+  const step = { ArrowRight: tate ? -1 : 1, ArrowLeft: tate ? 1 : -1, PageDown: 1, PageUp: -1, " ": e.shiftKey ? -1 : 1 }[e.key];
+  if (step && !(onButton && e.key === " ")) { e.preventDefault(); return turn(step); }
+  if (axis.paged && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); return turn(e.key === "ArrowDown" ? 1 : -1); }
+  if (e.key === "Escape") return $("pick").hidden ? leave() : getSelection().removeAllRanges();
+});
+$("undo").onclick = () => { const p = trail; endTrail(); go(p); };
+$("seek").oninput = e => { const p = Core.at(book, e.target.value / 1000); $("where").textContent = `${Math.floor(e.target.value / 10)}%`; $("running").textContent = book.units[Core.unitOf(book, p.b)].title; toast(book.units[Core.unitOf(book, p.b)].title); };
+$("seek").onchange = e => {
+  go(Core.at(book, e.target.value / 1000), true);
+  if (axis.paged) setPage(page); // 読み始めは開いたページの先頭とみなす
+};
+
+// ---- 目次・検索・メモ・表示 ----
+const PANELS = {
+  toc: ["目次", body => {
+    const deep = Math.min(6, book.level + 1), heads = book.heads.filter(h => h.l <= deep), now = heads.findLast(h => h.b <= pos.b);
+    if (!heads.length) return body.append(el("p", { className: "dim" }, "この本には見出しがありません。"));
+    body.append(el("ul", { className: "list" }, ...heads.map(h => el("li", {}, el("button", { className: `${h.l <= book.level ? "lv1" : "lv2"}${h === now ? " now" : ""}`, onclick() { $("panel").close(); go({ b: h.b, c: 0 }, true); } }, h.text)))));
+    requestAnimationFrame(() => body.querySelector(".now")?.scrollIntoView({ block: "center" }));
+  }],
+  search: ["検索", (body, q = "") => {
+    const out = el("div"), box = el("input", { type: "search", value: q, placeholder: "この本の中を検索", ariaLabel: "この本の中を検索" });
+    let timer = 0;
+    const run = () => {
+      const r = Core.search(book, box.value);
+      out.replaceChildren(...(!box.value.trim() ? [] : [el("p", { className: "dim" }, r.count > r.hits.length ? `${r.count}件のうち先頭の${r.hits.length}件` : `${r.count}件`),
+        el("ul", { className: "list" }, ...r.hits.map(h => hitRow(book, h, () => { $("panel").close(); hits = r.hits; go(h, true); })))]));
+    };
+    box.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 150); };
+    body.append(box, out);
+    run();
+    box.focus();
+  }],
+  marks: ["メモ", body => {
+    if (!marks.length) return body.append(el("p", { className: "dim" }, "本文をなぞって選ぶと、マーカーを引いたりメモを付けたりできます。"));
+    const today = new Date().toLocaleDateString("sv-SE"), md = () => Core.exportMarks(book, marks, today);
+    body.append(el("div", { className: "row" },
+      el("button", { className: "plain", onclick: guard(async () => { await navigator.clipboard.writeText(md()); toast("マークダウンでコピーしました。"); }) }, "すべてコピー"),
+      el("button", { className: "plain", onclick: guard(async () => {
+        const file = new File([md()], `${book.title}　読書メモ.md`, { type: "text/markdown" });
+        if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
+        const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }) }, ".md で書き出す")),
+    el("ul", { className: "list" }, ...marks.map(m => el("li", {}, el("button", { className: m.kind === "page" ? "p" : m.memo ? "m" : "q", onclick() { if (m.lost) return editMark(m); $("panel").close(); go(m, true); } },
+      el("small", {}, m.lost ? "本文が変わったため、元の場所が見つかりません" : `${m.kind === "page" ? "しおり　" : ""}${book.units[Core.unitOf(book, m.b)].title}`), m.text.length > 120 ? m.text.slice(0, 120) + "…" : m.text || "図", m.memo && el("span", { className: "memo" }, m.memo))))));
+  }],
+  look: ["表示", body => {
+    for (const [key, [name, choices]] of Object.entries(LOOK)) body.append(el("fieldset", {}, el("legend", {}, name), el("div", { className: "opts" },
+      ...Object.entries(choices).map(([v, label]) => el("label", {}, el("input", { type: "radio", name: key, value: v, checked: look[key] === v, onchange: guard(async () => {
+        look = { ...look, [key]: v };
+        applyLook();
+        if (key !== "theme") { if (key === "dir") draw(unit); layout(); }
+        await setKv("look", look);
+      }) }), el("span", {}, label))))));
+  }],
+};
+function openPanel(name, arg) {
+  hidePick();
+  const [title, fill] = PANELS[name];
+  $("ptitle").textContent = title;
+  $("pbody").replaceChildren();
+  if (!$("panel").open) $("panel").showModal();
+  fill($("pbody"), arg);
+}
+for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => openPanel(b.dataset.panel);
+document.querySelector("[data-close]").onclick = () => $("panel").close();
+for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => { if (e.target === d && d.id !== "view") { const q = d.getBoundingClientRect(); if (e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom) d.close(); } });
+
+// ---- 画面の行き来。開いている本はURLの # に持つので、再読み込みや「戻る」が効く ----
+let wish = null, routing = 0;
+function openBook(id, to = null, query = "") {
+  wish = { id, to, query };
+  if (decodeURIComponent(location.hash.slice(1)) === id) route(); else location.hash = encodeURIComponent(id);
+}
+const leave = () => { location.hash = ""; };
+$("back").onclick = leave;
+const route = guard(async () => {
+  const run = ++routing, id = decodeURIComponent(location.hash.slice(1));
+  if (saveTimer) await savePos();
+  if (book) for (const u of book.urls.values()) URL.revokeObjectURL(u);
+  book?.urls.clear();
+  book = null;
+  hidePick();
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  const next = id && await load(id), rec = next && await get("reading", id);
+  if (run !== routing) return;
+  $("reader").hidden = !next;
+  $("shelf").hidden = !!next;
+  document.title = next ? next.title : "Yomu";
+  if (!next) { flow.replaceChildren(); return drawShelf(); }
+  book = next;
+  const ask = wish?.id === id ? wish : {};
+  wish = null;
+  marks = (rec?.marks || []).map(m => Core.reanchorMark(book, m)).sort(order);
+  hits = ask.to?.n ? [ask.to] : [];
+  pos = Core.clamp(book, ask.to || rec?.pos && (Core.reanchor(book, rec.pos, rec.quote) || rec.pos) || { b: 0, c: 0 });
+  $("toast").hidden = true;
+  endTrail();
+  $("reader").classList.add("bars");
+  draw(Core.unitOf(book, pos.b));
+  layout();
+  stage.focus({ preventScroll: true });
+  if (ask.query) openPanel("search", ask.query);
+});
+addEventListener("hashchange", route);
+let sizeTimer = 0;
+addEventListener("resize", () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(() => book && layout(), 120); });
+
+if (location.protocol !== "file:") navigator.serviceWorker?.register("sw.js").catch(console.error); // 圏外でも開けるようにする
+guard(async () => {
+  look = { ...look, ...await get("kv", "look") };
+  applyLook();
+  await route();
+  document.fonts?.ready.then(() => book && layout());
+  const handle = await get("kv", "folder");
+  if (handle && !book) await readFolder(handle, false);
+})();
+}
+</script>
+</body>
+</html>
