@@ -44,6 +44,7 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 #arrange>label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
 #hidedone{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 #sort{flex:1 1 170px;max-width:280px}
+#update{width:100%;margin-top:16px}
 /* 本は背表紙で並べる。厚みが文字数、しおり紐の長さが読んだ割合 */
 #books{margin-top:36px}
 #books h2{margin:28px 0 14px;font-size:18px;line-height:1.5}
@@ -221,6 +222,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <button class="plain" id="add">本を追加</button>
     <button class="plain" id="keep" hidden>控えを保存</button>
   </div>
+  <button class="main" id="update" hidden>新しい版があります。切り替える</button>
   <div id="resume"></div>
   <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span>読了を隠す</span></label><div class="opts" id="sort" role="radiogroup" aria-label="並べ方"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label><label><input type="radio" name="sort" value="genre"><span>ジャンル</span></label></div></div>
   <div id="books"></div>
@@ -1580,7 +1582,16 @@ addEventListener("hashchange", route);
 let sizeTimer = 0;
 addEventListener("resize", () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(() => book && layout(), 120); });
 
-if (location.protocol !== "file:") navigator.serviceWorker?.register("sw.js").catch(console.error); // 圏外でも開けるようにする
+// 圏外でも開けるようにする。iPhone のホーム画面のアプリは閉じても裏に残り、開いても読み込み直さないので、画面に戻るたびに新しい版がないか聞く
+const worker = location.protocol !== "file:" && navigator.serviceWorker;
+if (worker) {
+  const ask = () => { if (!document.hidden) worker.ready.then(r => r.active.postMessage("新しい版は？")); };
+  worker.register("sw.js").catch(console.error);
+  worker.onmessage = e => { $("update").hidden = !(Date.parse(e.data) > Date.parse(document.lastModified)); };
+  document.addEventListener("visibilitychange", ask);
+  ask();
+}
+$("update").onclick = () => location.reload();
 guard(async () => {
   look = { ...look, ...await get("kv", "look") };
   applyLook();
