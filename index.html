@@ -39,7 +39,11 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 .resume h2{font-size:clamp(20px,3vw,26px);line-height:1.4;text-wrap:balance}
 .resume p{color:var(--sub);font-size:14px}
 .resume button{grid-column:2;grid-row:1/span 3}
-#sort{width:min(280px,100%);margin:28px 0 -8px auto}
+#arrange{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 20px}
+#arrange:has(>:not([hidden])){margin:28px 0 -8px}
+#arrange>label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+#hidedone{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+#sort{flex:1 1 170px;max-width:280px}
 /* 本は背表紙で並べる。厚みが文字数、しおり紐の長さが読んだ割合 */
 #books{display:flex;flex-wrap:wrap;background:repeating-linear-gradient(#0000 0 var(--h),var(--board) 0 calc(var(--h) + 8px),#0000 0 calc(var(--h) + 60px));list-style:none;margin:36px 0 0;padding:0}
 .book{position:relative;padding:0 3px;width:calc(var(--w) + 6px)}
@@ -202,7 +206,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <button class="plain" id="add">本を追加</button>
   </div>
   <div id="resume"></div>
-  <div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div>
+  <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span></span></label><div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div></div>
   <ul id="books"></ul>
   <ul class="list" id="found"></ul>
   <div class="empty" id="empty" hidden>
@@ -798,16 +802,22 @@ const SORT = {
   author: (a, b) => !a.author - !b.author || (a.kana || a.author).localeCompare(b.kana || b.author, "ja") || a.title.localeCompare(b.title, "ja"),
 };
 $("sort").onchange = guard(async e => { await setKv("sort", e.target.value); await drawShelf(); });
+$("hidedone").onchange = guard(async e => { await setKv("hidedone", e.target.checked); await drawShelf(); });
 const percent = r => r.done ? "読了" : r.at ? `${Math.floor(r.ratio * 100)}%` : "未読";
 async function drawShelf() {
-  const [cards, reading, sort = "read"] = await Promise.all([all("shelf"), all("reading"), get("kv", "sort")]);
+  const [cards, reading, sort = "read", hide = false] = await Promise.all([all("shelf"), all("reading"), get("kv", "sort"), get("kv", "hidedone")]);
   const state = new Map(reading.map(r => [r.id, r]));
   const books = cards.map(b => ({ ...b, ...{ ratio: 0, at: 0, done: false }, ...pickState(state.get(b.id)) }))
     .sort(SORT[sort]);
+  const finished = books.filter(b => b.done).length, shown = hide ? books.filter(b => !b.done) : books;
+  $("hidedone").checked = hide;
+  $("hidedone").parentElement.hidden = !finished;
+  $("hidedone").nextElementSibling.textContent = `読了${finished}冊を隠す`;
+  $("sort").hidden = shown.length < 2;
   document.querySelector(`#sort input[value=${sort}]`).checked = true;
   $("empty").hidden = books.length > 0;
   for (const id of ["find", "reload", "add"]) $(id).hidden = !books.length;
-  // 色は本ごとに決め、かぶったら空いている色へずらす
+  // 色は本ごとに決め、かぶったら空いている色へずらす。隠した本も数え、隠しても色が変わらないようにする
   const cloth = new Map(), free = new Set();
   for (const { id } of [...books].sort((a, b) => a.id < b.id ? -1 : 1)) {
     if (!free.size) CLOTH.forEach((_, k) => free.add(k));
@@ -816,7 +826,7 @@ async function drawShelf() {
     free.delete(k);
     cloth.set(id, CLOTH[k]);
   }
-  $("books").replaceChildren(...books.map(b => {
+  $("books").replaceChildren(...shown.map(b => {
     const [c, i] = cloth.get(b.id), w = Math.round(Math.min(104, 50 + b.chars / 6000)), n = [...b.title].length;
     const room = H() - 62 - Math.min(125, [...b.author].length * 11), one = Math.floor(room / n);
     const f = Math.min(19, one >= 13 ? one : Math.max(12, Math.floor(room * 2 / (n + 2))));
@@ -825,7 +835,7 @@ async function drawShelf() {
       b.source === "file" && el("button", { className: "drop", hidden: true, onclick: guard(() => removeBook(b)) }, "外す"));
     for (const [k, v] of Object.entries({ "--w": w + "px", "--c": c, "--i": i, "--f": f + "px", "--p": b.at ? `${8 + (b.done ? 1 : b.ratio) * 88}%` : "0" })) li.style.setProperty(k, v);
     return li;
-  }), ...(books.some(b => b.source === "file") ? [el("li", { className: "tidy" }, el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"))] : []));
+  }), ...(books.length && !shown.length ? [el("li", { className: "tidy dim" }, "読みかけの本と未読の本はありません。")] : []), ...(shown.some(b => b.source === "file") ? [el("li", { className: "tidy" }, el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"))] : []));
   const recent = [...books].sort(SORT.read)[0], last = recent?.at && !recent.done ? recent : null;
   $("resume").replaceChildren(...(last ? [el("section", { className: "resume" }, el("p", {}, "つづきから"), el("h2", {}, last.title), el("p", {}, `${last.chapter ? last.chapter + "　" : ""}${percent(last)}`), el("button", { className: "main", onclick: () => openBook(last.id) }, "読む"))] : []));
   await drawFound();
@@ -841,8 +851,7 @@ async function removeBook(b) {
 let findRun = 0;
 async function drawFound() {
   const run = ++findRun, q = $("find").value.trim();
-  $("books").hidden = $("resume").hidden = !!q;
-  $("sort").hidden = !!q || document.querySelectorAll(".spine").length < 2;
+  $("books").hidden = $("resume").hidden = $("arrange").hidden = !!q;
   if (!q) return $("found").replaceChildren();
   const out = [];
   for (const b of await all("shelf")) {
