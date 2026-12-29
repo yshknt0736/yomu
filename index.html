@@ -217,9 +217,10 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <input type="search" id="find" placeholder="本と本文を検索" aria-label="本と本文を検索" autocomplete="off">
     <button class="plain" id="reload">読み直す</button>
     <button class="plain" id="add">本を追加</button>
+    <button class="plain" id="keep" hidden>控えを保存</button>
   </div>
   <div id="resume"></div>
-  <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span></span></label><div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div></div>
+  <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span>読了を隠す</span></label><div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div></div>
   <ul id="books"></ul>
   <ul class="list" id="found"></ul>
   <div class="empty" id="empty" hidden>
@@ -612,7 +613,34 @@ const Core = (() => {
     return out.join("\n").trimEnd() + "\n";
   }
 
-  return { parse, plain, plainInline, inline, imagesOf, before, clamp, unitOf, ratio, at, slice, quoteAt, reanchor, reanchorMark, search, findHead, exportMarks };
+  // ---- 控え（_yomu.json）。1冊ぶん = { id, pos, quote, ratio, chapter, at, done, marks, gone } ----
+  // gone は消したマーカーの id と消した時刻。後から付け直した（edited が新しい）ものだけが残る
+  const stamp = m => m.edited || m.at || 0;
+  function mergeReading(a = {}, b = {}) {
+    const gone = { ...a.gone };
+    for (const [id, t] of Object.entries(b.gone || {})) gone[id] = Math.max(gone[id] || 0, t);
+    const byId = new Map();
+    for (const m of [...a.marks || [], ...b.marks || []]) if (!byId.has(m.id) || stamp(m) > stamp(byId.get(m.id))) byId.set(m.id, m);
+    const marks = [...byId.values()].filter(m => !(gone[m.id] >= stamp(m))).sort((x, y) => x.b - y.b || x.c - y.c || (x.id < y.id ? -1 : 1));
+    const { marks: _m, gone: _g, ...place } = (b.at || 0) > (a.at || 0) ? b : a;
+    return { ...a, ...b, ...place, id: a.id ?? b.id, marks, gone };
+  }
+  const pack = r => ({ id: r.id, pos: r.pos, quote: r.quote, ratio: r.ratio, chapter: r.chapter, at: r.at, done: r.done, marks: (r.marks || []).map(({ lost, ...m }) => m), gone: r.gone || {} });
+  const writeBackup = records => JSON.stringify({ yomu: 1, books: records.map(pack).sort((x, y) => x.id < y.id ? -1 : 1) }, null, 1) + "\n";
+  function readBackup(text) {
+    const d = JSON.parse(text);
+    if (d?.yomu !== 1 || !Array.isArray(d.books)) throw new Error("Yomu の控えではありません");
+    const int = v => Number.isInteger(v) && v >= 0, str = v => typeof v === "string", num = v => Number.isFinite(v) ? v : 0;
+    return d.books.filter(r => str(r?.id)).map(r => ({
+      id: r.id, at: num(r.at), ratio: num(r.ratio), done: r.done === true,
+      ...int(r.pos?.b) && int(r.pos?.c) && { pos: { b: r.pos.b, c: r.pos.c } }, ...str(r.quote) && { quote: r.quote }, ...str(r.chapter) && { chapter: r.chapter },
+      marks: (Array.isArray(r.marks) ? r.marks : []).filter(m => str(m?.id) && ["text", "page"].includes(m.kind) && [m.b, m.c, m.eb, m.ec].every(int) && str(m.text))
+        .map(m => ({ id: m.id, kind: m.kind, b: m.b, c: m.c, eb: m.eb, ec: m.ec, text: m.text, memo: str(m.memo) ? m.memo : "", at: +m.at || 0, ...m.edited && { edited: +m.edited } })),
+      gone: Object.fromEntries(Object.entries(r.gone && typeof r.gone === "object" ? r.gone : {}).filter(([, t]) => Number.isFinite(t))),
+    }));
+  }
+
+  return { parse, plain, plainInline, inline, imagesOf, before, clamp, unitOf, ratio, at, slice, quoteAt, reanchor, reanchorMark, search, findHead, exportMarks, mergeReading, writeBackup, readBackup };
 })();
 </script>
 <script>
@@ -716,9 +744,54 @@ async function addImages(entries) {
   }
   toast(count ? `図を${count}点足しました。` : "マークダウン（.md）も、本棚の本で足りない図も見つかりませんでした。");
 }
+// ---- しおり・マーカーの控え。Mac の Chrome は本のフォルダの _yomu.json に自動で書き、どの端末も読み込むときに重ねる ----
+const BACKUP = "_yomu.json", isBackup = path => /^_yomu.*\.json$/i.test(path.split("/").pop()); // iPhone で保存し直すと「_yomu 2.json」になる
+const mergeIn = async books => {
+  let added = 0;
+  await tx("reading", "readwrite", s => { for (const b of books) { const r = s.get(b.id); r.onsuccess = () => { const m = Core.mergeReading(r.result, b); added += m.marks.length - (r.result?.marks?.length || 0); s.put(m); }; } });
+  return added;
+};
+async function restore(entries) {
+  let added = 0;
+  for (const e of entries.filter(e => isBackup(e.path))) {
+    try { added += await mergeIn(Core.readBackup(await (await e.file()).text())); } catch (err) { console.error(err); toast(`控え（${e.path}）を読めませんでした。`); }
+  }
+  return added;
+}
+let saving = Promise.resolve();
+const saveBackup = ask => saving = saving.then(guard(async () => {
+  const dir = window.showDirectoryPicker && await get("kv", "folder");
+  if (!dir?.getFileHandle) return;
+  const opts = { mode: "readwrite" };
+  let ok = await dir.queryPermission?.(opts) === "granted";
+  if (!ok && ask) ok = await dir.requestPermission?.(opts).catch(() => "denied") === "granted";
+  if (!ok) return ask && toast("本のフォルダにしおりとマーカーの控えを書けませんでした。", "許可する", () => saveBackup(true));
+  const file = await dir.getFileHandle(BACKUP, { create: true }), old = await (await file.getFile()).text();
+  if (old.trim()) await mergeIn(Core.readBackup(old)); // ほかの端末や消える前の控えを先に重ね、上書きで失わない
+  const text = Core.writeBackup(await all("reading"));
+  if (text === old) return;
+  const w = await file.createWritable(); // 書き終えてから一度に入れ替わる
+  await w.write(text);
+  await w.close();
+}));
+let backupTimer = 0;
+const backupSoon = () => { clearTimeout(backupTimer); backupTimer = setTimeout(() => saveBackup(true), 800); };
+const shareBackup = guard(async () => {
+  const file = new File([Core.writeBackup(await all("reading"))], BACKUP, { type: "application/json" });
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
+  const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+
 async function importBooks(entries, source, quiet) {
+  const back = await restore(entries);
   const mds = entries.filter(e => /\.(?:md|markdown)$/i.test(e.path) && !e.path.split("/").pop().startsWith("_"));
-  if (!mds.length) return addImages(entries);
+  if (!mds.length) {
+    if (!entries.some(e => isBackup(e.path))) return addImages(entries);
+    toast(back ? `控えからしおりとマーカーを${back}件戻しました。` : "控えにあるしおりとマーカーは、どれもすでにあります。");
+    return drawShelf();
+  }
   if (mds.length > 500) return toast(`.md が${mds.length}件ありました。本だけが入ったフォルダを選んでください。`);
   const find = resolver(entries), shelf = new Map((await all("shelf")).map(b => [b.id, b]));
   const seen = new Set(), failed = [];
@@ -750,7 +823,7 @@ async function importBooks(entries, source, quiet) {
   if (gone.length) await tx(["shelf", "texts"], "readwrite", (s, t) => { for (const b of gone) { s.delete(b.id); t.delete(b.id); } });
   navigator.storage?.persist?.();
   await drawShelf();
-  const news = [added && `${added}冊を追加`, changed && `${changed}冊を更新`, gone.length && `${gone.length}冊を棚から外しました`].filter(Boolean).join("、");
+  const news = [back && `しおりとマーカーを${back}件戻しました`, added && `${added}冊を追加`, changed && `${changed}冊を更新`, gone.length && `${gone.length}冊を棚から外しました`].filter(Boolean).join("、");
   if (failed.length) toast(`${news ? news + "。" : ""}読めなかった本：${failed.join("、")}`);
   else if (news || !quiet) toast(news || "新しい本や変更はありませんでした。");
 }
@@ -758,10 +831,11 @@ async function readFolder(handle, ask) {
   const opts = { mode: "read" };
   if (await handle.queryPermission?.(opts) !== "granted" && (!ask || await handle.requestPermission?.(opts) !== "granted")) return ask && toast("フォルダの読み取りが許可されませんでした。");
   await importBooks(await walk(handle), "folder", !ask);
+  await saveBackup(false);
 }
 const chooseFolder = guard(async () => {
   if (!window.showDirectoryPicker) return $("pickfolder").click();
-  const handle = await showDirectoryPicker({ id: "yomu" });
+  const handle = await showDirectoryPicker({ id: "yomu", mode: "readwrite" });
   await setKv("folder", handle);
   await readFolder(handle, true);
 });
@@ -777,6 +851,7 @@ $("pickfolder").onchange = guard(async e => { const files = [...e.target.files];
 $("folder").onclick = chooseFolder;
 $("reload").onclick = reload;
 $("files").onclick = () => $("pickfiles").click();
+$("keep").onclick = shareBackup;
 $("add").onclick = () => {
   const close = run => () => { $("card").close(); run(); };
   showCard(el("h2", {}, "本を追加"), el("p", { className: "dim" }, "図は .md と一緒に選ぶか、後から図だけを選んで足せます。別のフォルダを選ぶと、今のフォルダの本と入れ替わります。"),
@@ -823,14 +898,14 @@ async function drawShelf() {
   const state = new Map(reading.map(r => [r.id, r]));
   const books = cards.map(b => ({ ...b, ...{ ratio: 0, at: 0, done: false }, ...pickState(state.get(b.id)) }))
     .sort(SORT[sort]);
-  const finished = books.filter(b => b.done).length, shown = hide ? books.filter(b => !b.done) : books;
+  const shown = hide ? books.filter(b => !b.done) : books;
   $("hidedone").checked = hide;
-  $("hidedone").parentElement.hidden = !finished;
-  $("hidedone").nextElementSibling.textContent = `読了${finished}冊を隠す`;
+  $("hidedone").parentElement.hidden = !books.some(b => b.done);
   $("sort").hidden = shown.length < 2;
   document.querySelector(`#sort input[value=${sort}]`).checked = true;
   $("empty").hidden = books.length > 0;
   for (const id of ["find", "reload", "add"]) $(id).hidden = !books.length;
+  $("keep").hidden = !!window.showDirectoryPicker || !reading.some(r => r.marks?.length || Object.keys(r.gone || {}).length);
   // 色は本ごとに決め、かぶったら空いている色へずらす。隠した本も数え、隠しても色が変わらないようにする
   const cloth = new Map(), free = new Set();
   for (const { id } of [...books].sort((a, b) => a.id < b.id ? -1 : 1)) {
@@ -1165,15 +1240,16 @@ function paint() {
 const order = (a, b) => a.b - b.b || a.c - b.c;
 async function changeMarks(change) {
   const id = book.id;
-  await updateReading(id, old => ({ marks: change(old.marks) }));
+  await updateReading(id, change);
+  backupSoon();
   const rec = await get("reading", id);
   if (book?.id !== id) return;
   marks = rec.marks.map(m => Core.reanchorMark(book, m)).sort(order);
   paint();
   $("page").setAttribute("aria-pressed", String(!!markHere()));
 }
-const putMark = m => changeMarks(list => [...list.filter(x => x.id !== m.id), m]);
-const dropMark = async m => { await changeMarks(list => list.filter(x => x.id !== m.id)); toast("消しました。", "元に戻す", guard(() => book && putMark(m))); };
+const putMark = m => changeMarks(r => ({ marks: [...r.marks.filter(x => x.id !== m.id), { ...m, edited: Date.now() }] }));
+const dropMark = async m => { await changeMarks(r => ({ marks: r.marks.filter(x => x.id !== m.id), gone: { ...r.gone, [m.id]: Date.now() } })); toast("消しました。", "元に戻す", guard(() => book && putMark(m))); };
 function markHere() {
   const { from, to } = shown, here = marks.filter(m => m.kind === "page" && !m.lost && m.b >= from && m.b < to);
   if (!here.length) return null;
