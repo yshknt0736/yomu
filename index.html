@@ -877,8 +877,11 @@ $("find").oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(guar
 // ---- 描画 ----
 // 縦書きでは1〜2桁の数字と「!?」を横に並べる。文字数は変えない
 const digits = s => { const out = []; let i = 0; for (const m of s.matchAll(/(?<![\w.,%$+\-−])(?:\d{1,2}|[!?]{2})(?![\w.,%!?])/g)) { out.push(s.slice(i, m.index), el("span", { className: "tcy" }, m[0])); i = m.index + m[0].length; } out.push(s.slice(i)); return out.filter(Boolean); };
-function renderer(book, tate) {
-  const text = s => tate ? digits(s) : [s];
+// iPhoneは、選んだ文字を包む要素の枠が画面の外にあると判断すると、選択のつまみを出さない。ページをまたぐ段落の枠は、いつも外と判断される。
+// そこで本文を短く包み、判断を段落ごとではなく数文字ごとにさせる。行の組み方を変えないよう、必ず改行できる所（漢字か、小さくないひらがなの前）で切る
+const pieces = s => s.match(/.{8,}?(?<=[\p{Script=Han}\p{Script=Hiragana}])(?=(?![々〻ぁぃぅぇぉっゃゅょゎゕゖゝゞ])[\p{Script=Han}\p{Script=Hiragana}])|.+/gsu).map(x => el("span", {}, x));
+function renderer(book, tate, paged) {
+  const text = s => (tate ? digits(s) : [s]).flatMap(x => paged && typeof x === "string" ? pieces(x) : x);
   const picture = n => {
     const img = book.images[n.src];
     if (!img) return el("span", { className: "noimg", "data-label": `図が見つかりません：${n.alt || n.src}` });
@@ -929,7 +932,7 @@ let pos = { b: 0, c: 0 }, trail = null, hits = [], leaves = new Map();
 const unitAt = b => book.units[Core.unitOf(book, b)];
 // ページ送りは章ごと、スクロールは1冊をつなげて描く
 function draw(at) {
-  const { from, to } = shown = look.feed === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate");
+  const { from, to } = shown = look.feed === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate", look.feed === "page");
   leaves = new Map();
   const nodes = [];
   for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; if (book.units.length > 1 && b < book.units[0].to) n.classList.add("front"); leaves.set(b, { el: n }); nodes.push(n); }
