@@ -15,9 +15,9 @@
 <style>
 :root{color-scheme:light;
   --bg:#fff;--ink:#17201c;--sub:#5d6963;--line:#d8dedb;--soft:#eef2f0;--accent:#0d5c46;--on:#fff;--board:#b9c3be;
-  --mark:#ffe27a;--memo:#bfe6d5;--hit:#ffb36b;--ribbon:#f2b705;--shade:0 8px 32px #0003;--h:320px}
+  --mark:#ffe27a;--memo:#bfe6d5;--hit:#ffb36b;--ribbon:#f2b705;--pick:#9cc9ff;--grip:#1769d6;--shade:0 8px 32px #0003;--h:320px}
 :root[data-theme=kinari]{--bg:#f5eedd;--ink:#352d20;--sub:#6f6450;--line:#dccfb4;--soft:#eae0c9;--accent:#5b4417;--on:#fff;--board:#c9b88f;--mark:#f8d458;--memo:#bcdcc0;--hit:#f7a65c}
-:root[data-theme=kuro]{color-scheme:dark;--bg:#101513;--ink:#ccd3cf;--sub:#8f9b95;--line:#2b3430;--soft:#1c2421;--accent:#7fcfb1;--on:#0b1f18;--board:#3a4641;--mark:#6b5400;--memo:#1d5a45;--hit:#8a4a12;--shade:0 8px 32px #000a}
+:root[data-theme=kuro]{color-scheme:dark;--bg:#101513;--ink:#ccd3cf;--sub:#8f9b95;--line:#2b3430;--soft:#1c2421;--accent:#7fcfb1;--on:#0b1f18;--board:#3a4641;--mark:#6b5400;--memo:#1d5a45;--hit:#8a4a12;--pick:#24508c;--grip:#7db4ff;--shade:0 8px 32px #000a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;overscroll-behavior:none}
@@ -127,9 +127,15 @@ rt::before{content:attr(data-rt)}
 .fn::before{content:"注" attr(data-n)}
 .tcy{text-combine-upright:all}
 mark{background:var(--mark);color:inherit}
-::highlight(marks){background-color:var(--mark)}
-::highlight(memos){background-color:var(--memo)}
-::highlight(hits){background-color:var(--hit)}
+/* マーカー・メモ・検索・指での選択の色。本文の後ろに敷く */
+#stage{isolation:isolate}
+#under{position:absolute;z-index:-1;pointer-events:none}
+#under i{position:absolute}
+.marks i{background:var(--mark)}
+.memos i{background:var(--memo)}
+.hits i{background:var(--hit)}
+.pick i{background:var(--pick);z-index:1}
+@media(pointer:coarse){#flow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 
 .tbl{position:relative;margin-block:1em;text-indent:0;cursor:zoom-in}
 table{border-collapse:collapse;font:.8em/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;text-align:start;margin-inline:auto;white-space:normal}
@@ -146,6 +152,13 @@ tr{break-inside:avoid}
 /* 選んだ文字への操作・知らせ */
 #pick{position:fixed;z-index:5;display:flex;padding:4px;border-radius:10px;background:var(--ink);color:var(--bg);box-shadow:var(--shade)}
 #pick button{padding-inline:14px}
+/* 指で選ぶときのつまみ。箱が棒、::before が玉、::after が指で押せる広さ */
+.grip{position:fixed;z-index:4;background:var(--grip);touch-action:none}
+.grip::before{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--grip);left:calc(50% - 7px);top:-12px}
+.grip.end::before{top:auto;bottom:-12px}
+.grip.tate::before{top:calc(50% - 7px);left:auto;right:-12px}
+.grip.tate.end::before{right:auto;left:-12px;bottom:auto}
+.grip::after{content:"";position:absolute;inset:-18px}
 #toast{position:fixed;inset:auto 0 calc(64px + env(safe-area-inset-bottom));z-index:6;margin:auto;width:fit-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:8px;padding:4px 16px;min-height:44px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px}
 #toast button{color:inherit;text-decoration:underline;text-underline-offset:.2em;padding-inline:8px}
 
@@ -221,7 +234,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <div class="quiet" id="running"></div>
     <div class="tools"><button id="back">本棚</button><button data-panel="toc">目次</button><button data-panel="search">検索</button><button data-panel="marks">メモ</button><button id="page" aria-pressed="false">しおり</button><button data-panel="look">表示</button></div>
   </header>
-  <div id="stage" tabindex="-1"><article id="flow"></article></div>
+  <div id="stage" tabindex="-1"><div id="under"></div><article id="flow"></article></div>
   <footer>
     <div class="quiet" id="folio"></div>
     <div class="tools"><button class="plain" id="undo" hidden>元の位置へ</button><input type="range" id="seek" min="0" max="1000" step="1" aria-label="本の中の位置"><span id="where"></span></div>
@@ -229,6 +242,7 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
 </div>
 
 <div id="pick" role="toolbar" aria-label="選んだ文字" hidden><button data-do="mark">マーカー</button><button data-do="memo">メモ</button><button data-do="copy">コピー</button></div>
+<div class="grip" id="grips" hidden></div><div class="grip end" id="gripe" hidden></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="panel" aria-labelledby="ptitle"><div class="bar"><h2 id="ptitle"></h2><button class="plain" data-close>閉じる</button></div><div class="body" id="pbody"></div></dialog>
 <dialog id="card"></dialog>
@@ -877,11 +891,8 @@ $("find").oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(guar
 // ---- 描画 ----
 // 縦書きでは1〜2桁の数字と「!?」を横に並べる。文字数は変えない
 const digits = s => { const out = []; let i = 0; for (const m of s.matchAll(/(?<![\w.,%$+\-−])(?:\d{1,2}|[!?]{2})(?![\w.,%!?])/g)) { out.push(s.slice(i, m.index), el("span", { className: "tcy" }, m[0])); i = m.index + m[0].length; } out.push(s.slice(i)); return out.filter(Boolean); };
-// iPhoneは、選んだ文字を包む要素の枠が画面の外にあると判断すると、選択のつまみを出さない。ページをまたぐ段落の枠は、いつも外と判断される。
-// そこで本文を短く包み、判断を段落ごとではなく数文字ごとにさせる。行の組み方を変えないよう、必ず改行できる所（漢字か、小さくないひらがなの前）で切る
-const pieces = s => s.match(/.{8,}?(?<=[\p{Script=Han}\p{Script=Hiragana}])(?=(?![々〻ぁぃぅぇぉっゃゅょゎゕゖゝゞ])[\p{Script=Han}\p{Script=Hiragana}])|.+/gsu).map(x => el("span", {}, x));
-function renderer(book, tate, paged) {
-  const text = s => (tate ? digits(s) : [s]).flatMap(x => paged && typeof x === "string" ? pieces(x) : x);
+function renderer(book, tate) {
+  const text = s => tate ? digits(s) : [s];
   const picture = n => {
     const img = book.images[n.src];
     if (!img) return el("span", { className: "noimg", "data-label": `図が見つかりません：${n.alt || n.src}` });
@@ -925,15 +936,16 @@ const AXES = {
   "yoko-scroll": { start: (r, f) => r.top - f.top, get: s => s.scrollTop, set: (s, d) => { s.scrollTop = d; }, span: s => s.clientHeight, size: s => s.scrollHeight },
   "tate-scroll": { start: (r, f) => f.right - r.right, get: s => -s.scrollLeft, set: (s, d) => { s.scrollLeft = -d; }, span: s => s.clientWidth, size: s => s.scrollWidth },
 };
-const stage = $("stage"), flow = $("flow");
+const stage = $("stage"), flow = $("flow"), under = $("under");
 let book = null, marks = [], shown = { from: 0, to: 0 }, page = 0, pages = 1, stride = 1, lead = 0, axis = AXES["yoko-page"];
 let pos = { b: 0, c: 0 }, trail = null, hits = [], leaves = new Map();
 
 const unitAt = b => book.units[Core.unitOf(book, b)];
 // ページ送りは章ごと、スクロールは1冊をつなげて描く
 function draw(at) {
-  const { from, to } = shown = look.feed === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate", look.feed === "page");
+  const { from, to } = shown = look.feed === "page" ? unitAt(at) : { from: 0, to: book.blocks.length }, r = renderer(book, look.dir === "tate");
   leaves = new Map();
+  hidePick();
   const nodes = [];
   for (let b = from; b < to; b++) { const n = r.block(book.blocks[b]); n.dataset.b = b; if (book.units.length > 1 && b < book.units[0].to) n.classList.add("front"); leaves.set(b, { el: n }); nodes.push(n); }
   flow.replaceChildren(...nodes);
@@ -966,6 +978,10 @@ function layout() {
   else Object.assign(f, tate ? { width: "", height: H + "px", columnWidth: "", columnGap: "" } : { width: W + "px", height: "", columnWidth: "", columnGap: "" });
   stride = (tate ? H : W) + gap;
   fitTables(!tate ? col : axis.paged ? W : Infinity, H, tate);
+  // 色の敷き紙の原点を、本文の原点にそろえる
+  Object.assign(under.style, { transform: "", left: 0, top: 0 });
+  const o = under.getBoundingClientRect(), t = flow.getBoundingClientRect();
+  Object.assign(under.style, { left: t.left - o.left + "px", top: t.top - o.top + "px" });
   if (axis.paged) {
     const end = el("span"); // 終わりの位置を測る目印
     flow.append(end);
@@ -974,6 +990,7 @@ function layout() {
   }
   place(pos);
   paint();
+  drawPick();
 }
 function fitTables(w, h, tate) {
   const tables = [...flow.querySelectorAll(".tbl")].map(box => ({ box, t: box.firstElementChild }));
@@ -1030,7 +1047,7 @@ function place(p) {
 function setPage(n, animate, p) {
   const forward = n > page, moving = !!animate && !matchMedia("(prefers-reduced-motion:reduce)").matches;
   page = Math.max(0, Math.min(pages - 1, n));
-  const show = () => { if (axis.paged) flow.style.transform = page ? axis.shift(page * stride) : ""; }; // 後から呼ばれても、その時点のページを出す
+  const show = () => { if (axis.paged) flow.style.transform = under.style.transform = page ? axis.shift(page * stride) : ""; }; // 後から呼ばれても、その時点のページを出す
   if (moving && document.startViewTransition) {
     const tate = look.dir === "tate", way = forward ? 1 : -1;
     root.style.setProperty("--tx", tate ? way : 0);
@@ -1092,7 +1109,9 @@ function turn(d) {
 }
 let scrollTick = 0;
 stage.addEventListener("scroll", () => {
-  if (axis.paged || !book || scrollTick) return;
+  if (axis.paged || !book) return;
+  drawPick();
+  if (scrollTick) return;
   scrollTick = requestAnimationFrame(() => { scrollTick = 0; if (book && !axis.paged) moved(firstFrom(axis.get(stage) + lead)); });
 });
 // 送る量の大きいホイールでも、1回の操作で1ページだけ送る
@@ -1112,15 +1131,36 @@ $("reader").addEventListener("wheel", e => {
 }, { passive: false });
 
 // ---- マーカー・メモ・しおり ----
+// 範囲に色を敷く。ブラウザの ::highlight は使わない：標準の選択を止めた文字には、WebKit では色が付かない
+function tint(kind, spans) {
+  for (const n of under.querySelectorAll("." + kind)) n.remove();
+  const o = under.getBoundingClientRect();
+  under.append(...spans.map(([s, e]) => el("div", { className: kind }, ...rectsOf(s, e).map(q => {
+    const i = el("i");
+    Object.assign(i.style, { left: q.left - o.left + "px", top: q.top - o.top + "px", width: q.width + "px", height: q.height + "px" });
+    return i;
+  }))));
+}
+// 範囲の文字の枠。段落をまたぐ Range をそのまま測ると段落の枠まで入るので、文字だけを拾う
+function rectsOf(s, e) {
+  const out = [], r = document.createRange();
+  for (let b = s.b; b <= e.b; b++) for (const { n, at } of textsIn(b)) {
+    const from = b === s.b ? Math.max(0, s.c - at) : 0, to = b === e.b ? Math.min(n.length, e.c - at) : n.length;
+    if (from >= to) continue;
+    r.setStart(n, from);
+    r.setEnd(n, to);
+    out.push(...r.getClientRects());
+  }
+  return out;
+}
 function paint() {
-  if (!CSS.highlights) return;
   const { from, to } = shown;
   const inUnit = m => m.b < to && (m.eb ?? m.b) >= from;
-  const span = m => rangeOf(m.b < from ? { b: from, c: 0 } : m, m.eb >= to ? { b: to - 1, c: book.texts[to - 1].length } : { b: m.eb, c: m.ec });
+  const span = m => [m.b < from ? { b: from, c: 0 } : m, m.eb >= to ? { b: to - 1, c: book.texts[to - 1].length } : { b: m.eb, c: m.ec }];
   const live = marks.filter(m => m.kind === "text" && !m.lost && inUnit(m));
-  CSS.highlights.set("marks", new Highlight(...live.filter(m => !m.memo).map(span)));
-  CSS.highlights.set("memos", new Highlight(...live.filter(m => m.memo).map(span)));
-  CSS.highlights.set("hits", new Highlight(...hits.filter(inUnit).map(h => rangeOf(h, { b: h.b, c: h.c + h.n }))));
+  tint("marks", live.filter(m => !m.memo).map(span));
+  tint("memos", live.filter(m => m.memo).map(span));
+  tint("hits", hits.filter(inUnit).map(h => [h, { b: h.b, c: h.c + h.n }]));
 }
 const order = (a, b) => a.b - b.b || a.c - b.c;
 async function changeMarks(change) {
@@ -1155,9 +1195,10 @@ function posOf(node, off) {
   return { b: +box.dataset.b, c: r.toString().length };
 }
 let picked = null;
-function hidePick() { $("pick").hidden = true; picked = null; }
+function hidePick() { $("pick").hidden = true; picked = null; drawPick(); }
 function showPick() {
   const sel = getSelection();
+  if (picked?.own && sel.isCollapsed) return;
   if (!book || !sel.rangeCount || sel.isCollapsed || document.querySelector("dialog[open]")) return hidePick();
   const r = sel.getRangeAt(0), s = posOf(r.startContainer, r.startOffset);
   let e = posOf(r.endContainer, r.endOffset);
@@ -1197,14 +1238,93 @@ function editMark(m, fresh) {
   showCard(el("blockquote", {}, m.text), box, el("div", { className: "row" }, el("button", { className: "main", onclick: save }, "保存"), el("button", { className: "plain", onclick: () => $("card").close() }, "閉じる"),
     !fresh && el("button", { className: "last", onclick: guard(async () => { $("card").close(); await dropMark(m); if ($("panel").open) openPanel("marks"); }) }, "消す")));
 }
-function markAtPoint(x, y) {
-  const c = document.caretPositionFromPoint?.(x, y), r = c ? null : document.caretRangeFromPoint?.(x, y);
-  const p = c ? posOf(c.offsetNode, c.offset) : r && posOf(r.startContainer, r.startOffset);
-  if (!p) return null;
-  const m = marks.findLast(m => m.kind === "text" && !m.lost && !Core.before(p, m) && !Core.before({ b: m.eb, c: m.ec }, p));
-  const near = m && [...rangeOf(p, { b: p.b, c: Math.min(p.c + 1, book.texts[p.b].length) }).getClientRects(), ...rangeOf({ b: p.b, c: Math.max(0, p.c - 1) }, p).getClientRects()].some(q => x >= q.left - 6 && x <= q.right + 6 && y >= q.top - 6 && y <= q.bottom + 6);
-  return near ? m : null;
+// 画面の位置にいちばん近い文字。caretRangeFromPoint は、標準の選択を止めた所では使えない（WebKit）
+function charAt(x, y) {
+  const S = stage.getBoundingClientRect(), base = flow.getBoundingClientRect(), tate = look.dir === "tate", near = axis.paged ? page * stride : axis.get(stage), end = near + (axis.paged ? stride : axis.span(stage));
+  x = Math.max(S.left + 1, Math.min(S.right - 1, x)); y = Math.max(S.top + 1, Math.min(S.bottom - 1, y));
+  const rects = (n, len) => { const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, len); return r.getClientRects(); };
+  let best = null;
+  for (let b = firstFrom(near).b; b < shown.to && startOf(b, 0, base) < end; b++) for (const { n, at } of textsIn(b)) [...rects(n, n.length)].forEach((q, line) => {
+    const cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2;
+    if (cx < S.left || cx > S.right || cy < S.top || cy > S.bottom) return; // ほかのページにある行
+    const d = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
+    if (!best || d < best.d) best = { b, n, at, line, d };
+  });
+  if (!best) return null;
+  // その行の中で、行末側の端が指の位置を越える最初の文字
+  const over = k => { const q = rects(best.n, k + 1), i = q.length - 1; return i > best.line || i === best.line && (tate ? q[i].bottom > y : q[i].right > x); };
+  let a = 0, z = best.n.length - 1;
+  while (a < z) { const mid = a + z >> 1; over(mid) ? z = mid : a = mid + 1; }
+  const c = best.at + a, q = edgeOf({ b: best.b, c });
+  return { b: best.b, c, d: best.d, late: !!q && (tate ? y > (q.top + q.bottom) / 2 : x > (q.left + q.right) / 2) };
 }
+const edgeOf = p => rangeOf(p, { b: p.b, c: p.c + 1 }).getClientRects()[0];
+function markAtPoint(x, y) {
+  const p = charAt(x, y);
+  return p && p.d <= 12 && marks.findLast(m => m.kind === "text" && !m.lost && !Core.before(p, m) && Core.before(p, { b: m.eb, c: m.ec })) || null;
+}
+
+// ---- 指での選択 ----
+// iPhone 標準の選択は、ページ送りの画面では範囲の色もつまみも出ないことがある。指のときは標準の選択を止めて、自分で描く
+let hold = 0, word = null, drag = null;
+const words = new Intl.Segmenter("ja", { granularity: "word" });
+function grab(x, y) {
+  const p = charAt(x, y);
+  if (!p || p.d > 20) return;
+  const w = words.segment(book.texts[p.b]).containing(p.c);
+  down = null;
+  swiped = true; // 指を離したときの click では、めくらない
+  word = { s: { b: p.b, c: w.index }, e: { b: p.b, c: w.index + w.segment.length } };
+  getSelection().removeAllRanges();
+  own(word.s, word.e);
+}
+function own(s, e) {
+  if (s.c >= book.texts[s.b].length && s.b < e.b) s = { b: s.b + 1, c: 0 };
+  if (e.c === 0 && s.b < e.b) e = { b: e.b - 1, c: book.texts[e.b - 1].length };
+  if (!Core.before(s, e)) return;
+  picked = { s, e, own: true };
+  drawPick();
+}
+function drawPick() {
+  const { s, e, own } = picked || {}, tate = look.dir === "tate", S = stage.getBoundingClientRect();
+  tint("pick", own ? [[s, e]] : []);
+  const seen = [["grips", own && edgeOf(s), true], ["gripe", own && edgeOf({ b: e.b, c: e.c - 1 }), false]].flatMap(([id, q, head]) => {
+    const g = $(id), x = q && (q.left + q.right) / 2, y = q && (q.top + q.bottom) / 2;
+    g.hidden = !q || x < S.left || x > S.right || y < S.top || y > S.bottom; // つまみのある所が、いまのページの外
+    if (g.hidden) return [];
+    g.classList.toggle("tate", tate);
+    const box = tate ? [q.left, (head ? q.top : q.bottom) - 1, q.width, 2] : [(head ? q.left : q.right) - 1, q.top, 2, q.height];
+    ["left", "top", "width", "height"].forEach((k, i) => { g.style[k] = box[i] + "px"; });
+    return [[box[1], box[1] + box[3]]];
+  });
+  if (!own || drag || word) return;
+  // 操作の並びは、つまみに重ならない所へ。下、上、まん中の順に試す
+  const bar = $("pick");
+  bar.hidden = false;
+  const h = bar.offsetHeight, free = y => seen.every(([a, z]) => z + 24 < y || a - 24 > y + h);
+  bar.style.left = (innerWidth - bar.offsetWidth) / 2 + "px";
+  bar.style.top = ([innerHeight - h - 70, 60].find(free) ?? (innerHeight - h) / 2) + "px";
+}
+const boundary = (x, y) => { const p = charAt(x, y); return p && { b: p.b, c: p.c + p.late }; };
+for (const id of ["grips", "gripe"]) {
+  const g = $(id);
+  g.onpointerdown = e => {
+    const q = g.getBoundingClientRect();
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    drag = { fix: id === "grips" ? picked.e : picked.s, dx: (q.left + q.right) / 2 - e.clientX, dy: (q.top + q.bottom) / 2 - e.clientY };
+  };
+  g.onpointermove = e => {
+    const p = drag && boundary(e.clientX + drag.dx, e.clientY + drag.dy);
+    if (p) Core.before(p, drag.fix) ? own(p, drag.fix) : own(drag.fix, p); // 反対側のつまみを越えたら、頭と尻が入れ替わる
+  };
+  g.onpointerup = g.onpointercancel = () => { drag = null; drawPick(); };
+}
+const letGo = () => { clearTimeout(hold); if (word) { word = null; drawPick(); } };
+addEventListener("pointermove", e => {
+  if (word) { const p = boundary(e.clientX, e.clientY); if (p) own(Core.before(p, word.s) ? p : word.s, Core.before(word.e, p) ? p : word.e); }
+  else if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) clearTimeout(hold);
+});
 
 // ---- 触る操作 ----
 let down = null, swiped = false, unpicking = false;
@@ -1212,9 +1332,10 @@ const zoomed = () => visualViewport.scale > 1.01;
 visualViewport.addEventListener("resize", () => root.classList.toggle("zoomed", zoomed()));
 // めくる写しを撮る一瞬は、どこを触っても html に届く。それも読む画面への操作として受ける
 const onReader = e => book && (e.target === root || $("reader").contains(e.target));
-addEventListener("pointerdown", e => { if (!onReader(e)) return; swiped = false; unpicking = !getSelection().isCollapsed; down = e.pointerType === "mouse" || e.target.closest(".tools") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
-addEventListener("pointercancel", e => { down = null; if (book && !axis.paged && stage.contains(e.target)) $("reader").classList.remove("bars"); }); // 指でのスクロールが始まった
+addEventListener("pointerdown", e => { if (!onReader(e)) return; clearTimeout(hold); swiped = false; unpicking = !!picked?.own || !getSelection().isCollapsed; down = e.pointerType === "mouse" || e.target.closest(".tools") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp }; if (down && e.isPrimary && stage.contains(e.target)) hold = setTimeout(grab, 400, e.clientX, e.clientY); });
+addEventListener("pointercancel", e => { letGo(); down = null; if (book && !axis.paged && stage.contains(e.target)) $("reader").classList.remove("bars"); }); // 指でのスクロールが始まった
 addEventListener("pointerup", e => {
+  letGo();
   if (!down || !axis.paged || zoomed()) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = e.timeStamp - down.t, tate = look.dir === "tate", along = tate ? dx : -dy, across = tate ? dy : dx;
   down = null;
@@ -1224,7 +1345,8 @@ addEventListener("pointerup", e => {
 });
 addEventListener("click", guard(async e => {
   if (!onReader(e)) return;
-  if (swiped || unpicking) { swiped = unpicking = false; return; } // 選択を外すための1回ではめくらない
+  if (swiped) { swiped = false; return; }
+  if (unpicking) { unpicking = false; return hidePick(); } // 選択を外すための1回ではめくらない
   if (e.target.closest(".tools")) return;
   const t = e.target, ref = t.closest(".ref"), note = t.closest(".fn"), table = t.closest(".tbl");
   if (ref) { e.preventDefault(); return follow(ref.dataset); }
@@ -1264,7 +1386,7 @@ document.addEventListener("keydown", e => {
   const step = { ArrowRight: tate ? -1 : 1, ArrowLeft: tate ? 1 : -1, PageDown: 1, PageUp: -1, " ": e.shiftKey ? -1 : 1 }[e.key];
   if (step && !(onButton && e.key === " ")) { e.preventDefault(); return turn(step); }
   if (axis.paged && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); return turn(e.key === "ArrowDown" ? 1 : -1); }
-  if (e.key === "Escape") return $("pick").hidden ? leave() : getSelection().removeAllRanges();
+  if (e.key === "Escape") { if ($("pick").hidden) return leave(); getSelection().removeAllRanges(); return hidePick(); }
 });
 $("undo").onclick = () => { const p = trail; endTrail(); go(p); };
 $("seek").oninput = e => { const p = Core.at(book, e.target.value / 1000); $("where").textContent = `${Math.floor(e.target.value / 10)}%`; $("running").textContent = book.units[Core.unitOf(book, p.b)].title; toast(book.units[Core.unitOf(book, p.b)].title); };
