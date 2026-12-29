@@ -45,7 +45,10 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 #hidedone{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 #sort{flex:1 1 170px;max-width:280px}
 /* 本は背表紙で並べる。厚みが文字数、しおり紐の長さが読んだ割合 */
-#books{display:flex;flex-wrap:wrap;background:repeating-linear-gradient(#0000 0 var(--h),var(--board) 0 calc(var(--h) + 8px),#0000 0 calc(var(--h) + 60px));list-style:none;margin:36px 0 0;padding:0}
+#books{margin-top:36px}
+#books h2{margin:28px 0 14px;font-size:18px;line-height:1.5}
+#books h2 small{margin-left:10px;font-size:13px;font-weight:400;color:var(--sub)}
+#books ul{display:flex;flex-wrap:wrap;background:repeating-linear-gradient(#0000 0 var(--h),var(--board) 0 calc(var(--h) + 8px),#0000 0 calc(var(--h) + 60px));list-style:none;margin:0;padding:0}
 .book{position:relative;padding:0 3px;width:calc(var(--w) + 6px)}
 .stand{height:calc(var(--h) + 8px);display:flex;align-items:flex-end;padding-bottom:8px}
 .spine{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:var(--w);height:var(--h);padding:20px 0 14px;border-radius:3px 3px 0 0;background:var(--c);color:var(--i);white-space:normal;overflow:hidden;transition:transform .16s}
@@ -55,7 +58,6 @@ input[type=search]{width:100%;min-height:44px;padding:0 14px;border:1px solid va
 .spine::before{content:"";position:absolute;top:0;right:5px;width:5px;height:var(--p);background:var(--ribbon)}
 .spine:hover,.spine:focus-visible{transform:translateY(-8px)}
 .state{height:52px;padding-top:6px;text-align:center;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-.tidy{flex-basis:100%}
 .book .drop{position:absolute;top:0;left:50%;translate:-50% 0;z-index:1;min-height:36px;padding:0 10px;background:var(--ink);color:var(--bg);font-size:13px}
 .empty{margin-top:12vh;max-width:34em}
 .empty h2{font-size:26px;line-height:1.5}
@@ -220,8 +222,8 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
     <button class="plain" id="keep" hidden>控えを保存</button>
   </div>
   <div id="resume"></div>
-  <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span>読了を隠す</span></label><div class="opts" id="sort" role="radiogroup" aria-label="並び順"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label></div></div>
-  <ul id="books"></ul>
+  <div id="arrange"><label hidden><input type="checkbox" id="hidedone"><span>読了を隠す</span></label><div class="opts" id="sort" role="radiogroup" aria-label="並べ方"><label><input type="radio" name="sort" value="read"><span>読んだ順</span></label><label><input type="radio" name="sort" value="author"><span>作者順</span></label><label><input type="radio" name="sort" value="genre"><span>ジャンル</span></label></div></div>
+  <div id="books"></div>
   <ul class="list" id="found"></ul>
   <div class="empty" id="empty" hidden>
     <h2>本のフォルダを選ぶと、ここに並びます。</h2>
@@ -801,8 +803,8 @@ async function importBooks(entries, source, quiet) {
     const id = seen.has(name) ? e.path : name;
     seen.add(id);
     try {
-      const file = await e.file(), old = shelf.get(id);
-      if (old && old.meta === META && old.modified === file.lastModified && old.bytes === file.size && !old.missing && old.source === source) continue;
+      const file = await e.file(), old = shelf.get(id), genre = e.path.includes("/") ? e.path.split("/")[0] : ""; // 選んだフォルダのすぐ下のフォルダがジャンル
+      if (old && old.meta === META && old.modified === file.lastModified && old.bytes === file.size && !old.missing && old.source === source && (old.genre || "") === genre) continue;
       const text = decodeText(await file.arrayBuffer()), book = Core.parse(name, text);
       if (!book.blocks.length) { failed.push(name); continue; }
       const images = {}, kept = old ? (await get("texts", id))?.images || {} : {};
@@ -812,7 +814,7 @@ async function importBooks(entries, source, quiet) {
         try { images[src] = hit ? await copyImage(hit, src) : kept[src]; } catch { images[src] = kept[src]; }
         if (!images[src]) { delete images[src]; missing++; }
       }
-      const card = { id, title: book.title, author: book.author, kana: book.kana, chars: book.total, modified: file.lastModified, bytes: file.size, source, missing, meta: META };
+      const card = { id, title: book.title, author: book.author, kana: book.kana, genre, chars: book.total, modified: file.lastModified, bytes: file.size, source, missing, meta: META };
       await tx(["shelf", "texts"], "readwrite", (s, t) => { s.put(card); t.put({ id, text, images }); });
       cache.delete(id);
       old ? changed++ : added++;
@@ -889,6 +891,7 @@ const hash = s => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.codeP
 const SORT = {
   read: (a, b) => b.at - a.at || a.title.localeCompare(b.title, "ja"),
   author: (a, b) => !a.author - !b.author || (a.kana || a.author).localeCompare(b.kana || b.author, "ja") || a.title.localeCompare(b.title, "ja"),
+  genre: (a, b) => !a.genre - !b.genre || (a.genre || "").localeCompare(b.genre || "", "ja") || SORT.author(a, b),
 };
 $("sort").onchange = guard(async e => { await setKv("sort", e.target.value); await drawShelf(); });
 $("hidedone").onchange = guard(async e => { await setKv("hidedone", e.target.checked); await drawShelf(); });
@@ -915,7 +918,7 @@ async function drawShelf() {
     free.delete(k);
     cloth.set(id, CLOTH[k]);
   }
-  $("books").replaceChildren(...shown.map(b => {
+  const stand = b => {
     const [c, i] = cloth.get(b.id), w = Math.round(Math.min(104, 50 + b.chars / 6000)), n = [...b.title].length;
     const room = H() - 62 - Math.min(125, [...b.author].length * 11), one = Math.floor(room / n);
     const f = Math.min(19, one >= 13 ? one : Math.max(12, Math.floor(room * 2 / (n + 2))));
@@ -924,7 +927,15 @@ async function drawShelf() {
       b.source === "file" && el("button", { className: "drop", hidden: true, onclick: guard(() => removeBook(b)) }, "外す"));
     for (const [k, v] of Object.entries({ "--w": w + "px", "--c": c, "--i": i, "--f": f + "px", "--p": b.at ? `${8 + (b.done ? 1 : b.ratio) * 88}%` : "0" })) li.style.setProperty(k, v);
     return li;
-  }), ...(books.length && !shown.length ? [el("li", { className: "tidy dim" }, "読みかけの本と未読の本はありません。")] : []), ...(shown.some(b => b.source === "file") ? [el("li", { className: "tidy" }, el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"))] : []));
+  };
+  const racks = new Map(), sorted = shown.some(b => b.genre); // ジャンルごとに棚を分ける。ほかの並べ方では1つの棚
+  for (const b of shown) { const g = sort === "genre" && sorted ? b.genre || "その他" : ""; racks.set(g, [...racks.get(g) || [], b]); }
+  $("books").replaceChildren(...[
+    sort === "genre" && shown.length && !sorted && el("p", { className: "dim" }, "本を入れたフォルダの名前で分けます。「読み直す」を押し、ジャンルのフォルダが入っている上のフォルダを読み込んでください。"),
+    ...[...racks].flatMap(([g, list]) => [g && el("h2", {}, g, el("small", {}, `${list.length}冊`)), el("ul", {}, ...list.map(stand))]),
+    books.length && !shown.length && el("p", { className: "dim" }, "読みかけの本と未読の本はありません。"),
+    shown.some(b => b.source === "file") && el("button", { onclick() { for (const d of document.querySelectorAll(".drop")) d.hidden = !d.hidden; } }, "整理"),
+  ].filter(Boolean));
   const recent = [...books].sort(SORT.read)[0], last = recent?.at && !recent.done ? recent : null;
   $("resume").replaceChildren(...(last ? [el("section", { className: "resume" }, el("p", {}, "つづきから"), el("h2", {}, last.title), el("p", {}, `${last.chapter ? last.chapter + "　" : ""}${percent(last)}`), el("button", { className: "main", onclick: () => openBook(last.id) }, "読む"))] : []));
   await drawFound();
