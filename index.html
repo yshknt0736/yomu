@@ -186,7 +186,8 @@ dialog::backdrop{background:#0000}
 .list small{display:block;color:var(--sub);font-size:13px}
 .list b{background:var(--hit);font-weight:inherit}
 .list .q{box-shadow:inset 4px 0 var(--mark)}.list .m{box-shadow:inset 4px 0 var(--memo)}.list .p{box-shadow:inset 4px 0 var(--ribbon)}
-.list .memo{display:block;margin-top:4px;font-weight:600}
+.list :is(.quote,.memo){display:block;white-space:pre-line}
+.list .memo{margin-top:4px;font-weight:600}
 .dim{color:var(--sub);font-size:14px;margin-block:12px}
 fieldset{border:0;margin:0 0 20px;padding:0}
 legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
@@ -197,9 +198,11 @@ legend{padding:0;margin-bottom:6px;font-size:14px;color:var(--sub)}
 .opts input:checked+span{background:var(--accent);color:var(--on)}
 .opts input:focus-visible+span{outline:3px solid var(--ribbon);outline-offset:2px}
 #card{width:min(460px,calc(100% - 32px));max-height:80%;border-radius:12px;padding:20px;overflow:auto;border:1px solid var(--line)}
-#card blockquote{margin:0 0 14px;padding-left:12px;border-left:4px solid var(--mark);font-size:14px;max-height:9em;overflow:auto;white-space:pre-line}
-#card textarea{width:100%;min-height:7em;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:vertical}
-#card .row{margin-top:14px}
+#card blockquote{margin:14px 0 0;padding-left:12px;border-left:4px solid var(--mark);font-size:14px;overflow-wrap:anywhere;white-space:pre-line}
+#card textarea{width:100%;min-height:7em;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:none;overflow:hidden;display:block}
+#card .row{position:sticky;bottom:-20px;margin:0 -20px -20px;padding:14px 20px 20px;background:var(--bg)}
+#card blockquote+.row{margin-top:24px}
+#card .row::before{content:"";position:absolute;inset:-24px 0 auto;height:24px;background:linear-gradient(#0000,var(--bg));pointer-events:none} /* 下に続きがあると分かるようにぼかす */
 #card .row .last{margin-left:auto}
 #card .note{line-height:1.8}
 #view{width:100%;height:100%;max-width:none;max-height:none;overflow:auto}
@@ -1332,9 +1335,13 @@ function showCard(...kids) {
 function editMark(m, fresh) {
   const box = el("textarea", { value: m.memo, placeholder: "メモ", ariaLabel: "メモ" });
   const save = guard(async () => { $("card").close(); await putMark({ ...m, memo: box.value.trim() }); if ($("panel").open) openPanel("marks"); });
+  // 入力欄は中身の高さまで伸ばす。枠の中だけで動かすと、iPhone では続きがあると分からない
+  const fit = () => { const at = $("card").scrollTop; box.style.height = "0"; box.style.height = box.scrollHeight + 2 + "px"; $("card").scrollTop = at; };
+  box.oninput = fit;
   box.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); };
-  showCard(el("blockquote", {}, m.text), box, el("div", { className: "row" }, el("button", { className: "main", onclick: save }, "保存"), el("button", { className: "plain", onclick: () => $("card").close() }, "閉じる"),
+  showCard(box, el("blockquote", {}, m.text), el("div", { className: "row" }, el("button", { className: "main", onclick: save }, "保存"), el("button", { className: "plain", onclick: () => $("card").close() }, "閉じる"),
     !fresh && el("button", { className: "last", onclick: guard(async () => { $("card").close(); await dropMark(m); if ($("panel").open) openPanel("marks"); }) }, "消す")));
+  fit();
 }
 // 画面の位置にいちばん近い文字。caretRangeFromPoint は、標準の選択を止めた所では使えない（WebKit）
 function charAt(x, y) {
@@ -1560,7 +1567,7 @@ const PANELS = {
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       }) }, ".md で書き出す")),
     el("ul", { className: "list" }, ...marks.map(m => el("li", {}, el("button", { className: m.kind === "page" ? "p" : m.memo ? "m" : "q", onclick() { if (m.lost) return editMark(m); $("panel").close(); go(m, true); } },
-      el("small", {}, m.lost ? "本文が変わったため、元の場所が見つかりません" : `${m.kind === "page" ? "しおり　" : ""}${book.units[Core.unitOf(book, m.b)].title}`), m.text.length > 120 ? m.text.slice(0, 120) + "…" : m.text || "図", m.memo && el("span", { className: "memo" }, m.memo))))));
+      el("small", {}, m.lost ? "本文が変わったため、元の場所が見つかりません" : `${m.kind === "page" ? "しおり　" : ""}${book.units[Core.unitOf(book, m.b)].title}`), el("span", { className: "quote" }, m.text || "図"), m.memo && el("span", { className: "memo" }, m.memo))))));
   }],
   look: ["表示", body => {
     for (const [key, [name, choices]] of Object.entries(LOOK)) body.append(el("fieldset", {}, el("legend", {}, name), el("div", { className: "opts" },
