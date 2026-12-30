@@ -296,6 +296,7 @@ const Core = (() => {
       rt: [...m[1].matchAll(/<rt>([\s\S]*?)<\/rt>/gi)].map(x => x[1]).join(""),
     })],
     [/<(strong|b|em|i|del|s|mark|u|sup|sub)>([\s\S]*?)<\/\1>/iy, m => ({ t: TAGS[m[1].toLowerCase()], c: inline(m[2]) })],
+    [/<span\b[^>]*\btext-emphasis\s*:\s*([^;"'>]+)[^>]*>([\s\S]*?)<\/span>/iy, m => ({ t: "dots", open: /open/i.test(m[1]), c: inline(m[2]) })], // 傍点
     [/<\/?(?:div|span|p|a|center|font|section|small|big|hr)\b[^>]*>/iy, () => ""],
     [/\*\*\*(?=\S)([^*]+?)(?<=\S)\*\*\*/y, m => ({ t: "b", c: [{ t: "i", c: inline(m[1]) }] })],
     [/\*\*(?=\S)((?:[^*]|\*(?!\*))+?)(?<=\S)\*\*/y, span("b")],
@@ -995,6 +996,7 @@ function renderer(book, tate) {
       case "fn": return book.notes.has(n.id) ? el("button", { className: "fn", "data-n": n.id, ariaLabel: `注${n.id}` }) : [];
       case "ruby": return el("ruby", {}, ...n.c, el("rt", { "data-rt": n.rt }));
       case "img": return picture(n);
+      case "dots": return n.c.flatMap(s => typeof s === "string" ? [...s].map(ch => el("ruby", {}, ch, el("rt", { "data-rt": n.open ? "◦" : "﹅" }))) : inline([s])); // text-emphasis で描くと、その行だけ行間が広がる
       default: return el(n.t, {}, ...inline(n.c));
     }
   });
